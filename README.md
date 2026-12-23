@@ -2,6 +2,20 @@
 
 **ZekaKöprü 3D**, Godot 4.8 ile geliştirilmiş **LogicLike tarzı** 3D eğitici beyin ve mantık egzersizi oyunudur (Android odaklı, dikey ekran). **Okul Öncesi'nden 12. Sınıfa** kadar **4 akademi**, **40 dünya**, **200 bölüm** ve **600 yıldız** içerir.
 
+## İndir (Android APK)
+
+- Son sürüm imzalı APK (`arm64-v8a` + `x86_64`): **[GitHub Releases — ZekaKöprü 3D v2.0.0](https://github.com/unaldemirkiran/zeka-kopru-3d/releases/latest)**
+
+## Ekran Görüntüleri
+
+| Ana Ekran (4 Akademi) | 3×3 Mantık Matrisi | YKS Denklem Sistemi |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/home.png" width="240" alt="ZekaKöprü 3D Ana Ekran" /> | <img src="docs/screenshots/logic_matrix.png" width="240" alt="3x3 Mantık Matrisi" /> | <img src="docs/screenshots/logic_yks.png" width="240" alt="YKS Denklem Sistemi" /> |
+
+| Matematik 4 İşlem | Türkçe Kelime (9 Harf) | Okul Öncesi Eşleştirme |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/math_bridge.png" width="240" alt="Matematik 4 İşlem Köprüsü" /> | <img src="docs/screenshots/word_bridge.png" width="240" alt="Türkçe Kelime Köprüsü" /> | <img src="docs/screenshots/preschool_match.png" width="240" alt="Okul Öncesi Renk Eşleştirme" /> |
+
 ## Akademiler ve İçerik
 
 1. **🧠 Mantık & Zeka (1–12. Sınıf • 12 Dünya • 60 Bölüm)**
