@@ -1,0 +1,16 @@
+# Godot 4+ cache & imports
+.godot/
+.import/
+*.translation
+
+# Build outputs / Android binaries (upload APKs via GitHub Releases instead)
+build/
+*.apk
+*.apk.idsig
+*.aab
+
+# Temp / OS files
+*.tmp
+*.log
+.DS_Store
+Thumbs.db

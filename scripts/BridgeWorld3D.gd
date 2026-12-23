@@ -1,0 +1,1525 @@
+extends Node3D
+
+## Köprü Kur 3D — 1–12. Sınıf Gelişmiş 3D Diorama Köprü Sahnesi
+## 2–9 harfli köprüler, altın kilitli harfler, 2× bonus kristali, 12 dünya teması ve 8 eklemli 3D karakter!
+
+signal slot_tapped(slot_index: int)
+
+var theme: Dictionary = {}
+var character_id: String = "fox"
+var lowercase_mode: bool = false
+var gap_count: int = 2
+var letters: Array[String] = []
+var locked_slots: Dictionary = {}
+var _slot_tints: Dictionary = {}
+var _format_case_enabled: bool = true
+var _base_lbl_px: float = 0.0074
+var is_final_bridge: bool = false
+var is_bonus_bridge: bool = false
+
+# Camera & environment
+var _world_env: WorldEnvironment
+var _sky_mat: ProceduralSkyMaterial
+var _sun_light: DirectionalLight3D
+var _camera: Camera3D
+var _cam_target_pos: Vector3 = Vector3(0.0, 3.6, 9.2)
+var _cam_look_at: Vector3 = Vector3(0.0, 0.35, 0.0)
+
+# Scene containers
+var _diorama_root: Node3D
+var _left_island: Node3D
+var _right_island: Node3D
+var _props_root: Node3D
+var _goal_root: Node3D
+var _chest_lid: Node3D
+var _chest_star: MeshInstance3D
+var _flag_cloth: MeshInstance3D
+var _bridge_root: Node3D
+var _bonus_crystal: Node3D
+var _water_mesh: MeshInstance3D
+var _water_ripples: Array[MeshInstance3D] = []
+var _clouds: Array[Dictionary] = []
+var _sun_orb: Node3D
+var _sun_rays: Node3D
+var _rainbow_node: Node3D
+var _butterfly: Node3D
+var _stars_node: Node3D
+var _particles_root: Node3D
+var _particles: Array[Dictionary] = []
+
+# Slot tracking
+var _slots: Array[Dictionary] = []
+var _slot_spacing: float = 1.50
+var _plank_w: float = 1.25
+var _cliff_edge_x: float = 2.0
+var _deck_y: float = 0.0
+
+# Hero rig
+var _hero_root: Node3D
+var _hero_tail: Node3D
+var _hero_ear_l: Node3D
+var _hero_ear_r: Node3D
+var _hero_wing_l: Node3D
+var _hero_wing_r: Node3D
+var _hero_eye_l: MeshInstance3D
+var _hero_eye_r: MeshInstance3D
+var _hero_q_bubble: Node3D
+var _hero_state: String = "idle" # idle | curious | crossing | celebrate
+var _left_hero_pos: Vector3 = Vector3(-2.6, 0.0, 0.0)
+var _right_hero_pos: Vector3 = Vector3(2.6, 0.0, 0.0)
+
+# Animations
+var _time: float = 0.0
+var _wobble_timer: float = 0.0
+var _celebrate_timer: float = 0.0
+var _cross_progress: float = 0.0
+var _cross_waypoints: Array[Vector3] = []
+var _last_stepped_plank: int = -1
+var _on_step_cb: Callable = Callable()
+var _on_cross_done_cb: Callable = Callable()
+var _is_panning: bool = false
+var _pan_t: float = 0.0
+var _on_pan_done_cb: Callable = Callable()
+
+# Fonts
+var _font_bold: Font
+
+
+func _ready() -> void:
+	_font_bold = load("res://assets/fonts/Nunito-ExtraBold.ttf")
+	var emoji_font := SystemFont.new()
+	emoji_font.font_names = PackedStringArray(["Noto Color Emoji", "Segoe UI Emoji", "Apple Color Emoji", "DejaVu Sans"])
+	if _font_bold is FontFile:
+		(_font_bold as FontFile).fallbacks = [emoji_font]
+	theme = LevelData.WORLDS[0]["theme"]
+	_build_environment()
+	_build_sky_decor()
+	_build_water()
+
+	_diorama_root = Node3D.new()
+	add_child(_diorama_root)
+
+	_left_island = Node3D.new()
+	_right_island = Node3D.new()
+	_props_root = Node3D.new()
+	_goal_root = Node3D.new()
+	_bridge_root = Node3D.new()
+	_particles_root = Node3D.new()
+
+	_diorama_root.add_child(_left_island)
+	_diorama_root.add_child(_right_island)
+	_diorama_root.add_child(_props_root)
+	_diorama_root.add_child(_goal_root)
+	_diorama_root.add_child(_bridge_root)
+	add_child(_particles_root)
+
+	_rebuild_hero()
+	setup_bridge(2, false, {}, false)
+
+
+func _build_environment() -> void:
+	_world_env = WorldEnvironment.new()
+	var env := Environment.new()
+	_sky_mat = ProceduralSkyMaterial.new()
+	_sky_mat.sky_top_color = theme["sky_top"]
+	_sky_mat.sky_horizon_color = theme["sky_horizon"]
+	_sky_mat.ground_horizon_color = theme["water_color"]
+	_sky_mat.ground_bottom_color = theme["water_deep"]
+	_sky_mat.sun_angle_max = 22.0
+
+	var sky := Sky.new()
+	sky.sky_material = _sky_mat
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.95, 0.96, 1.0)
+	env.ambient_light_energy = 0.78
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	_world_env.environment = env
+	add_child(_world_env)
+
+	_sun_light = DirectionalLight3D.new()
+	_sun_light.position = Vector3(6.5, 11.5, 7.5)
+	_sun_light.rotation_degrees = Vector3(-48.0, 32.0, 0.0)
+	_sun_light.light_color = Color(1.0, 0.97, 0.90)
+	_sun_light.light_energy = 1.15
+	_sun_light.shadow_enabled = true
+	_sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	_sun_light.shadow_bias = 0.04
+	_sun_light.shadow_normal_bias = 0.8
+	_sun_light.directional_shadow_max_distance = 45.0
+	add_child(_sun_light)
+
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees = Vector3(-20.0, -145.0, 0.0)
+	fill.light_color = Color(0.84, 0.92, 1.0)
+	fill.light_energy = 0.38
+	fill.shadow_enabled = false
+	add_child(fill)
+
+	_camera = Camera3D.new()
+	_camera.keep_aspect = Camera3D.KEEP_WIDTH
+	_camera.fov = 56.0
+	_camera.near = 0.1
+	_camera.far = 200.0
+	_camera.current = true
+	add_child(_camera)
+	_camera.position = _cam_target_pos
+	_camera.look_at(_cam_look_at, Vector3.UP)
+
+
+func _build_sky_decor() -> void:
+	# Glowing 3D Sun / Moon Orb with rotating ray bars
+	_sun_orb = Node3D.new()
+	_sun_orb.position = Vector3(4.6, 6.2, -13.5)
+	var sun_mesh := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.15
+	sm.height = 2.3
+	sun_mesh.mesh = sm
+	sun_mesh.material_override = _unlit_mat(Color("#FFE066"))
+	_sun_orb.add_child(sun_mesh)
+
+	_sun_rays = Node3D.new()
+	var ray_mat := _unlit_mat(Color(1.0, 0.92, 0.45, 0.85), true)
+	for i in range(10):
+		var a: float = TAU * float(i) / 10.0
+		var r := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.22, 0.65, 0.12)
+		r.mesh = bm
+		r.material_override = ray_mat
+		r.position = Vector3(cos(a) * 1.75, sin(a) * 1.75, 0.0)
+		r.rotation.z = a - PI * 0.5
+		_sun_rays.add_child(r)
+	_sun_orb.add_child(_sun_rays)
+	add_child(_sun_orb)
+
+	# Floating 3D puffy clouds
+	var cloud_specs := [
+		{"pos": Vector3(-7.0, 5.2, -12.0), "scale": 1.15, "speed": 0.45},
+		{"pos": Vector3(0.5, 6.0, -14.5), "scale": 1.45, "speed": 0.30},
+		{"pos": Vector3(7.5, 4.6, -11.5), "scale": 0.95, "speed": 0.52}
+	]
+	for spec in cloud_specs:
+		var cnode := _create_cloud_3d()
+		cnode.position = spec["pos"]
+		cnode.scale = Vector3.ONE * float(spec["scale"])
+		add_child(cnode)
+		_clouds.append({"node": cnode, "speed": float(spec["speed"]), "base_y": spec["pos"].y})
+
+	# Rainbow semicircle arch (clouds, meadow & champion) — stays cleanly above water!
+	_rainbow_node = Node3D.new()
+	_rainbow_node.position = Vector3(0.0, -0.4, -12.5)
+	var rb_colors: Array[Color] = [
+		Color("#FF6B6B"), Color("#FFA94D"), Color("#FFE066"),
+		Color("#69DB7C"), Color("#4DABF7")
+	]
+	var arc_segs: int = 18
+	for i in range(rb_colors.size()):
+		var rad: float = 8.4 - float(i) * 0.40
+		var col: Color = rb_colors[i]
+		col.a = 0.62
+		var mat_rb := _unlit_mat(col, true)
+		var seg_len: float = (PI * rad / float(arc_segs)) * 1.12
+		for s in range(arc_segs):
+			var a: float = PI * (float(s) + 0.5) / float(arc_segs)
+			var seg := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(seg_len, 0.36, 0.12)
+			seg.mesh = bm
+			seg.position = Vector3(cos(a) * rad, sin(a) * rad, 0.0)
+			seg.rotation.z = a - PI * 0.5
+			seg.material_override = mat_rb
+			_rainbow_node.add_child(seg)
+	_rainbow_node.visible = false
+	add_child(_rainbow_node)
+
+	# Starfield for space world
+	_stars_node = Node3D.new()
+	var st_mat := _unlit_mat(Color("#FFF3B0"))
+	for i in range(36):
+		var star := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3.ONE * randf_range(0.12, 0.24)
+		star.mesh = bm
+		star.position = Vector3(randf_range(-16.0, 16.0), randf_range(2.0, 11.5), randf_range(-16.0, -9.0))
+		star.rotation_degrees = Vector3(45, 45, 0)
+		star.material_override = st_mat
+		_stars_node.add_child(star)
+	_stars_node.visible = false
+	add_child(_stars_node)
+
+	# Butterfly
+	_butterfly = Node3D.new()
+	var bf_mat := _unlit_mat(Color("#FFD166"))
+	for dir in [-1.0, 1.0]:
+		var wing := MeshInstance3D.new()
+		var wm := BoxMesh.new()
+		wm.size = Vector3(0.28, 0.03, 0.22)
+		wing.mesh = wm
+		wing.position = Vector3(dir * 0.16, 0.0, 0.0)
+		wing.material_override = bf_mat
+		_butterfly.add_child(wing)
+	add_child(_butterfly)
+
+
+func _create_cloud_3d() -> Node3D:
+	var n := Node3D.new()
+	var mat := _mat(Color(1.0, 1.0, 1.0, 0.96), 0.9, 0.0)
+	var puffs := [
+		{"p": Vector3(-0.7, 0.0, 0.0), "r": 0.52},
+		{"p": Vector3(0.0, 0.24, 0.0), "r": 0.68},
+		{"p": Vector3(0.72, 0.02, 0.05), "r": 0.50},
+		{"p": Vector3(0.2, -0.05, 0.3), "r": 0.44}
+	]
+	for pf in puffs:
+		var mi := MeshInstance3D.new()
+		var s := SphereMesh.new()
+		s.radius = float(pf["r"])
+		s.height = float(pf["r"]) * 1.65
+		s.radial_segments = 14
+		s.rings = 8
+		mi.mesh = s
+		mi.position = pf["p"]
+		mi.material_override = mat
+		n.add_child(mi)
+	return n
+
+
+func _build_water() -> void:
+	_water_mesh = MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(240.0, 190.0)
+	_water_mesh.mesh = pm
+	_water_mesh.position = Vector3(0.0, -2.35, -60.0)
+	_water_mesh.material_override = _mat(theme["water_color"], 0.25, 0.05)
+	add_child(_water_mesh)
+
+	var rip_mat := _unlit_mat(Color(1.0, 1.0, 1.0, 0.42), true)
+	for i in range(12):
+		var rm := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(1.3 + float(i % 3) * 0.5, 0.03, 0.16)
+		rm.mesh = bm
+		rm.material_override = rip_mat
+		rm.position = Vector3(-9.5 + float(i) * 1.75, -2.31, -3.2 + float(i % 4) * 1.8)
+		add_child(rm)
+		_water_ripples.append(rm)
+
+
+# ==================== PUBLIC API ====================
+func set_theme(new_theme: Dictionary) -> void:
+	theme = new_theme
+	var pt: String = str(theme.get("prop_type", "forest"))
+	if _sky_mat != null:
+		_sky_mat.sky_top_color = theme["sky_top"]
+		_sky_mat.sky_horizon_color = theme["sky_horizon"]
+		_sky_mat.ground_horizon_color = theme["water_color"]
+		_sky_mat.ground_bottom_color = theme["water_deep"]
+	if _water_mesh != null:
+		_water_mesh.material_override = _mat(theme["water_color"], 0.22 if pt != "desert" else 0.78, 0.05)
+	if _sun_orb != null:
+		(_sun_orb.get_child(0) as MeshInstance3D).material_override = _unlit_mat(theme["sun_color"])
+		_sun_rays.visible = (pt != "space")
+	if _rainbow_node != null:
+		_rainbow_node.visible = (pt in ["clouds", "meadow", "champion"])
+	if _stars_node != null:
+		_stars_node.visible = (pt == "space")
+	for c in _clouds:
+		(c["node"] as Node3D).visible = (pt != "space")
+	if _butterfly != null:
+		_butterfly.visible = (pt in ["forest", "river", "meadow"])
+	if _world_env != null and _world_env.environment != null:
+		_world_env.environment.ambient_light_energy = 0.90 if pt in ["space", "volcano"] else 0.76
+
+
+func set_character(char_id: String) -> void:
+	character_id = char_id
+	_rebuild_hero()
+
+
+func set_lowercase_mode(is_lower: bool) -> void:
+	lowercase_mode = is_lower
+	for s in _slots:
+		var ch: String = str(s["letter"])
+		if ch != "":
+			_apply_slot_label(s["label"], ch, bool(s["pre_locked"]))
+
+
+func setup_bridge(new_gap_count: int, final_bridge: bool, new_locked_slots: Dictionary = {}, bonus_bridge: bool = false, slot_tints: Dictionary = {}, format_case: bool = true) -> void:
+	gap_count = new_gap_count
+	is_final_bridge = final_bridge
+	is_bonus_bridge = bonus_bridge
+	_slot_tints = slot_tints.duplicate()
+	_format_case_enabled = format_case
+	locked_slots = new_locked_slots.duplicate()
+	letters.resize(gap_count)
+	for i in range(gap_count):
+		letters[i] = str(locked_slots[i]) if locked_slots.has(i) else ""
+
+	_hero_state = "idle"
+	_wobble_timer = 0.0
+	_celebrate_timer = 0.0
+	_last_stepped_plank = -1
+	_is_panning = false
+	_diorama_root.position = Vector3.ZERO
+
+	# Responsive plank widths & spacing for 2..9 letters
+	match gap_count:
+		2: _plank_w = 1.25; _slot_spacing = 1.50
+		3: _plank_w = 1.12; _slot_spacing = 1.32
+		4: _plank_w = 1.00; _slot_spacing = 1.18
+		5: _plank_w = 0.94; _slot_spacing = 1.09
+		6: _plank_w = 0.88; _slot_spacing = 1.02
+		7: _plank_w = 0.84; _slot_spacing = 0.97
+		8: _plank_w = 0.80; _slot_spacing = 0.92
+		_: _plank_w = 0.78; _slot_spacing = 0.89
+
+	var total_gap_w: float = float(gap_count) * _slot_spacing + 0.60
+	_cliff_edge_x = total_gap_w * 0.5
+	_left_hero_pos = Vector3(-_cliff_edge_x - 1.0, _deck_y, 0.0)
+	_right_hero_pos = Vector3(_cliff_edge_x + 1.0, _deck_y, 0.0)
+
+	# Keep full 2..9 letter bridge + both islands + character + goal crisply framed in portrait mobile!
+	var cam_z: float = 8.6 + float(max(0, gap_count - 2)) * 1.15
+	var cam_y: float = 3.2 + float(max(0, gap_count - 2)) * 0.25
+	_cam_target_pos = Vector3(0.0, cam_y, cam_z)
+	_cam_look_at = Vector3(0.0, 0.22, 0.0)
+
+	_rebuild_islands()
+	_rebuild_props_and_goal()
+	_rebuild_bridge_slots()
+	set_slot_letters(letters, -1, false)
+
+	if _hero_root != null:
+		_hero_root.position = _left_hero_pos
+		_hero_root.rotation_degrees = Vector3(0.0, 72.0, 0.0)
+		_hero_q_bubble.visible = false
+
+
+func set_slot_letters(new_slot_letters: Array[String], changed_idx: int = -1, added: bool = false) -> void:
+	letters = new_slot_letters.duplicate()
+	while letters.size() < gap_count:
+		letters.append("")
+
+	var first_empty: int = -1
+	for j in range(gap_count):
+		if letters[j] == "":
+			first_empty = j
+			break
+
+	for i in range(_slots.size()):
+		var s: Dictionary = _slots[i]
+		var ch: String = letters[i] if i < letters.size() else ""
+		s["letter"] = ch
+		s["is_first_empty"] = (i == first_empty)
+		var has_ch: bool = (ch != "")
+		(s["empty_frame"] as Node3D).visible = not has_ch
+		(s["empty_num"] as Label3D).visible = not has_ch
+		(s["plank"] as Node3D).visible = has_ch
+		if has_ch:
+			_apply_slot_label(s["label"], ch, bool(s["pre_locked"]))
+		if i == changed_idx and added and has_ch:
+			s["scale_cur"] = 0.28
+			s["glow"] = 1.0
+			_spawn_sparkles(s["base_pos"] + Vector3(0.0, 0.45, 0.0), 10, [Color("#FFE066"), Color("#FFFFFF"), Color("#7CE063")])
+
+	if _hero_state == "curious":
+		_hero_state = "idle"
+		if _hero_q_bubble != null:
+			_hero_q_bubble.visible = false
+
+
+func trigger_wobble() -> void:
+	_wobble_timer = 0.65
+	_hero_state = "curious"
+	if _hero_q_bubble != null:
+		_hero_q_bubble.visible = true
+	for s in _slots:
+		if str(s["letter"]) != "" and not bool(s["pre_locked"]):
+			_set_plank_tint(s, Color("#FF6B6B"), Color("#C92A2A"))
+
+
+func trigger_crossing(on_step: Callable, on_done: Callable, is_combo_boost: bool = false) -> void:
+	_on_step_cb = on_step
+	_on_cross_done_cb = on_done
+	_hero_state = "crossing"
+	_cross_progress = 0.0
+	_last_stepped_plank = -1
+	if _hero_q_bubble != null:
+		_hero_q_bubble.visible = false
+
+	_cross_waypoints.clear()
+	_cross_waypoints.append(_left_hero_pos)
+	for i in range(_slots.size()):
+		var s: Dictionary = _slots[i]
+		s["locked"] = true
+		s["glow"] = 1.0
+		if bool(s["pre_locked"]) or is_bonus_bridge:
+			_set_plank_tint(s, Color("#FFE066"), Color("#B8860B"))
+		else:
+			_set_plank_tint(s, Color("#51CF66"), Color("#2B8A3E"))
+		var p: Vector3 = s["base_pos"]
+		_cross_waypoints.append(Vector3(p.x, _deck_y, 0.0))
+		_spawn_sparkles(p + Vector3(0.0, 0.4, 0.0), 7, [Color("#FFE066"), Color("#69DB7C"), Color("#FFFFFF")])
+	_cross_waypoints.append(_right_hero_pos)
+
+	if is_bonus_bridge or is_combo_boost:
+		_spawn_confetti(Vector3(0.0, 2.2, 0.0), 28)
+		if _bonus_crystal != null:
+			_bonus_crystal.visible = false
+
+
+func trigger_celebration() -> void:
+	_hero_state = "celebrate"
+	_celebrate_timer = 2.8
+	_spawn_confetti(_right_hero_pos + Vector3(0.3, 1.4, 0.0), 48)
+	_spawn_confetti(Vector3(0.0, 2.8, 0.0), 28)
+
+
+func trigger_pan_next(on_done: Callable) -> void:
+	_is_panning = true
+	_pan_t = 0.0
+	_on_pan_done_cb = on_done
+
+
+func handle_screen_tap(screen_pos: Vector2) -> void:
+	if _camera == null or _hero_state != "idle":
+		return
+	var from: Vector3 = _camera.project_ray_origin(screen_pos)
+	var dir: Vector3 = _camera.project_ray_normal(screen_pos)
+	if absf(dir.y) < 0.001:
+		return
+	var t: float = (_deck_y - from.y) / dir.y
+	if t <= 0.0:
+		return
+	var hit: Vector3 = from + dir * t
+	for i in range(_slots.size()):
+		var p: Vector3 = _slots[i]["base_pos"]
+		if absf(hit.x - p.x) <= _plank_w * 0.62 and absf(hit.z - p.z) <= 1.25:
+			slot_tapped.emit(i)
+			return
+
+
+# ==================== SCENE BUILDERS ====================
+func _clear_children(node: Node) -> void:
+	for c in node.get_children():
+		c.queue_free()
+
+
+func _rebuild_islands() -> void:
+	_clear_children(_left_island)
+	_clear_children(_right_island)
+	_build_island_into(_left_island, -_cliff_edge_x - 2.4, -1.0)
+	_build_island_into(_right_island, _cliff_edge_x + 2.4, 1.0)
+
+
+func _build_island_into(target: Node3D, center_x: float, side_sign: float) -> void:
+	var island_w: float = 4.8
+	var island_d: float = 4.4
+
+	var body := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(island_w, 3.6, island_d)
+	body.mesh = bm
+	body.position = Vector3(center_x, -1.95, -0.2)
+	body.material_override = _mat(theme["cliff_body"], 0.85, 0.0)
+	target.add_child(body)
+
+	var skirt := MeshInstance3D.new()
+	var sm := BoxMesh.new()
+	sm.size = Vector3(island_w * 0.90, 1.4, island_d * 0.90)
+	skirt.mesh = sm
+	skirt.position = Vector3(center_x, -3.1, -0.2)
+	skirt.material_override = _mat(theme["cliff_shadow"], 0.9, 0.0)
+	target.add_child(skirt)
+
+	var cap := MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3(island_w + 0.35, 0.42, island_d + 0.35)
+	cap.mesh = cm
+	cap.position = Vector3(center_x, -0.21, -0.2)
+	cap.material_override = _mat(theme["cliff_top"], 0.72, 0.0)
+	target.add_child(cap)
+
+	var strip := MeshInstance3D.new()
+	var stm := BoxMesh.new()
+	stm.size = Vector3(island_w + 0.36, 0.13, 0.25)
+	strip.mesh = stm
+	strip.position = Vector3(center_x, -0.06, island_d * 0.5 - 0.12)
+	strip.material_override = _mat(theme["cliff_highlight"], 0.65, 0.0)
+	target.add_child(strip)
+
+	# Anchor posts
+	var post_x: float = center_x - side_sign * (island_w * 0.5 - 0.12)
+	var post_mat := _mat(Color("#7F4F24"), 0.8, 0.0)
+	var cap_mat := _mat(Color("#FFD166") if is_bonus_bridge else Color("#B07D4F"), 0.55, 0.2 if is_bonus_bridge else 0.0)
+	for pz in [-0.72, 0.72]:
+		var post := MeshInstance3D.new()
+		var pm := CylinderMesh.new()
+		pm.top_radius = 0.13
+		pm.bottom_radius = 0.15
+		pm.height = 1.05
+		post.mesh = pm
+		post.position = Vector3(post_x, 0.42, pz)
+		post.material_override = post_mat
+		target.add_child(post)
+
+		var pcap := MeshInstance3D.new()
+		var pcm := SphereMesh.new()
+		pcm.radius = 0.16
+		pcm.height = 0.24
+		pcap.mesh = pcm
+		pcap.position = Vector3(post_x, 0.96, pz)
+		pcap.material_override = cap_mat
+		target.add_child(pcap)
+
+
+func _rebuild_props_and_goal() -> void:
+	_clear_children(_props_root)
+	_clear_children(_goal_root)
+	_chest_lid = null
+	_chest_star = null
+	_flag_cloth = null
+
+	var pt: String = str(theme.get("prop_type", "forest"))
+	var lx: float = -_cliff_edge_x - 2.2
+	var rx: float = _cliff_edge_x + 2.4
+
+	match pt:
+		"forest":
+			_props_root.add_child(_make_pine(Vector3(lx - 0.3, 0, -1.25), 1.05, Color("#2D8A4E"), Color("#40B366")))
+			_props_root.add_child(_make_pine(Vector3(lx + 0.55, 0, -1.45), 0.78, Color("#2D8A4E"), Color("#40B366")))
+			_props_root.add_child(_make_pine(Vector3(rx + 0.1, 0, -1.35), 0.92, Color("#2D8A4E"), Color("#40B366")))
+			_props_root.add_child(_make_mushroom(Vector3(lx - 0.55, 0, 0.95)))
+			_props_root.add_child(_make_flower(Vector3(lx + 0.6, 0, 1.05), Color("#FF758F")))
+			_props_root.add_child(_make_flower(Vector3(rx - 0.5, 0, 1.0), Color("#FFE066")))
+		"river":
+			_props_root.add_child(_make_pine(Vector3(lx - 0.2, 0, -1.3), 0.95, Color("#2D8A4E"), Color("#40B366")))
+			_props_root.add_child(_make_rock(Vector3(lx + 0.65, 0, -1.05), 0.48, Color("#94A3B8")))
+			_props_root.add_child(_make_rock(Vector3(rx - 0.15, 0, -1.2), 0.55, Color("#94A3B8")))
+			_props_root.add_child(_make_flower(Vector3(lx - 0.4, 0, 1.0), Color("#74C0FC")))
+			_props_root.add_child(_make_flower(Vector3(rx + 0.2, 0, 0.95), Color("#FFD166")))
+		"beach":
+			_props_root.add_child(_make_palm(Vector3(lx - 0.25, 0, -1.15), 1.0))
+			_props_root.add_child(_make_palm(Vector3(rx + 0.25, 0, -1.2), 0.85))
+			_props_root.add_child(_make_rock(Vector3(lx + 0.6, 0, 1.05), 0.36, Color("#CBD5E1")))
+		"meadow":
+			_props_root.add_child(_make_pine(Vector3(lx - 0.4, 0, -1.3), 0.95, Color("#37B24D"), Color("#69DB7C")))
+			_props_root.add_child(_make_flower(Vector3(lx + 0.4, 0, 1.0), Color("#FF6B6B")))
+			_props_root.add_child(_make_flower(Vector3(lx - 0.1, 0, 1.25), Color("#FFE066")))
+			_props_root.add_child(_make_flower(Vector3(lx - 0.7, 0, 0.95), Color("#DA77F2")))
+			_props_root.add_child(_make_flower(Vector3(rx - 0.5, 0, 1.05), Color("#FF8787")))
+			_props_root.add_child(_make_flower(Vector3(rx + 0.1, 0, 1.2), Color("#74C0FC")))
+		"desert":
+			_props_root.add_child(_make_cactus(Vector3(lx - 0.3, 0, -1.15)))
+			_props_root.add_child(_make_pyramid(Vector3(lx + 0.65, 0, -1.3), 1.15))
+			_props_root.add_child(_make_pyramid(Vector3(rx + 0.2, 0, -1.25), 0.95))
+		"snow":
+			_props_root.add_child(_make_pine(Vector3(lx - 0.35, 0, -1.25), 1.05, Color("#3B8C88"), Color("#E7F5FF")))
+			_props_root.add_child(_make_snowman(Vector3(lx + 0.55, 0, 0.95)))
+			_props_root.add_child(_make_pine(Vector3(rx + 0.2, 0, -1.3), 0.90, Color("#3B8C88"), Color("#E7F5FF")))
+		"volcano":
+			_props_root.add_child(_make_crystal(Vector3(lx - 0.35, 0, -1.2), Color("#FF6B35"), 1.35))
+			_props_root.add_child(_make_rock(Vector3(lx + 0.55, 0, -1.15), 0.52, Color("#2B2D42")))
+			_props_root.add_child(_make_crystal(Vector3(rx + 0.2, 0, -1.2), Color("#FFA94D"), 1.2))
+		"crystal":
+			_props_root.add_child(_make_crystal(Vector3(lx - 0.35, 0, -1.2), Color("#38D9A9"), 1.55))
+			_props_root.add_child(_make_crystal(Vector3(lx + 0.5, 0, -1.1), Color("#74C0FC"), 1.05))
+			_props_root.add_child(_make_crystal(Vector3(rx + 0.2, 0, -1.2), Color("#DA77F2"), 1.45))
+		"castle":
+			_props_root.add_child(_make_tower(Vector3(lx - 0.4, 0, -1.25), Color("#868E96")))
+			_props_root.add_child(_make_torch(Vector3(lx + 0.65, 0, 0.95)))
+			_props_root.add_child(_make_tower(Vector3(rx + 0.25, 0, -1.25), Color("#868E96")))
+		"space":
+			_props_root.add_child(_make_planet(Vector3(lx - 0.1, 1.55, -1.7)))
+			_props_root.add_child(_make_star_pillar(Vector3(lx + 0.65, 0, 0.95)))
+			_props_root.add_child(_make_star_pillar(Vector3(rx + 0.25, 0, -1.15)))
+		"champion":
+			_props_root.add_child(_make_tower(Vector3(lx - 0.4, 0, -1.25), Color("#FFD43B")))
+			_props_root.add_child(_make_star_pillar(Vector3(lx + 0.6, 0, 1.0)))
+			_props_root.add_child(_make_tower(Vector3(rx + 0.25, 0, -1.25), Color("#FFD43B")))
+		_:
+			_props_root.add_child(_make_star_pillar(Vector3(lx - 0.2, 0, -1.2)))
+			_props_root.add_child(_make_star_pillar(Vector3(rx + 0.2, 0, -1.25)))
+
+	var goal_pos := Vector3(_cliff_edge_x + 1.9, 0.0, -0.05)
+	if is_final_bridge:
+		_build_treasure_chest(goal_pos)
+	else:
+		_build_flag(goal_pos)
+
+
+func _make_pine(pos: Vector3, sc: float, col1: Color, col2: Color) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	n.scale = Vector3.ONE * sc
+	_add_cyl(n, Vector3(0, 0.36, 0), 0.14, 0.18, 0.72, _mat(Color("#6F4518"), 0.9, 0.0))
+	_add_cone(n, Vector3(0, 1.12, 0), 0.78, 1.15, _mat(col1, 0.78, 0.0))
+	_add_cone(n, Vector3(0, 1.72, 0), 0.56, 1.0, _mat(col2, 0.75, 0.0))
+	return n
+
+
+func _make_palm(pos: Vector3, sc: float) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	n.scale = Vector3.ONE * sc
+	for i in range(4):
+		var seg := _add_cyl(n, Vector3(float(i) * 0.09, 0.25 + float(i) * 0.45, 0.0), 0.13 - float(i) * 0.015, 0.16 - float(i) * 0.015, 0.55, _mat(Color("#A06B3B"), 0.85, 0.0))
+		seg.rotation.z = -0.15
+	var top := Vector3(0.32, 1.92, 0.0)
+	var leaf_mat := _mat(Color("#2ECC71"), 0.65, 0.0)
+	for i in range(5):
+		var a: float = TAU * float(i) / 5.0
+		var leaf := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.95, 0.07, 0.28)
+		leaf.mesh = bm
+		leaf.position = top + Vector3(cos(a) * 0.46, -0.05, sin(a) * 0.46)
+		leaf.rotation = Vector3(0.0, -a, -0.32)
+		leaf.material_override = leaf_mat
+		n.add_child(leaf)
+	return n
+
+
+func _make_cactus(pos: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	var cm := _mat(Color("#2F9E44"), 0.75, 0.0)
+	_add_cyl(n, Vector3(0, 0.85, 0), 0.18, 0.20, 1.7, cm)
+	_add_cyl(n, Vector3(-0.34, 1.0, 0), 0.11, 0.11, 0.55, cm).rotation.z = 0.55
+	_add_cyl(n, Vector3(0.34, 0.78, 0), 0.11, 0.11, 0.5, cm).rotation.z = -0.55
+	return n
+
+
+func _make_pyramid(pos: Vector3, sc: float) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	var p := _add_cone(n, Vector3(0, sc * 0.55, 0), sc * 0.78, sc * 1.1, _mat(Color("#E6B85C"), 0.82, 0.0))
+	(p.mesh as CylinderMesh).radial_segments = 4
+	p.rotation_degrees.y = 45.0
+	return n
+
+
+func _make_snowman(pos: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	var snow := _mat(Color("#FFFFFF"), 0.75, 0.0)
+	_add_sphere(n, Vector3(0, 0.32, 0), Vector3(0.34, 0.30, 0.34), snow)
+	_add_sphere(n, Vector3(0, 0.76, 0), Vector3(0.24, 0.22, 0.24), snow)
+	_add_cyl(n, Vector3(0, 0.56, 0), 0.22, 0.22, 0.09, _mat(Color("#FF595E"), 0.6, 0.0))
+	_add_cone(n, Vector3(0, 0.76, 0.26), 0.05, 0.20, _mat(Color("#FF922B"), 0.5, 0.0)).rotation_degrees.x = 90.0
+	return n
+
+
+func _make_crystal(pos: Vector3, col: Color, h: float) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	var mat := _mat(col, 0.22, 0.35)
+	var main := _add_cone(n, Vector3(0, h * 0.5, 0), 0.32, h, mat)
+	(main.mesh as CylinderMesh).radial_segments = 6
+	var side := _add_cone(n, Vector3(0.32, h * 0.32, 0.12), 0.20, h * 0.68, mat)
+	side.rotation.z = -0.35
+	(side.mesh as CylinderMesh).radial_segments = 6
+	return n
+
+
+func _make_tower(pos: Vector3, stone_col: Color) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	_add_cyl(n, Vector3(0, 0.95, 0), 0.45, 0.50, 1.9, _mat(stone_col, 0.72, 0.1))
+	_add_cone(n, Vector3(0, 2.25, 0), 0.60, 0.85, _mat(Color("#E63946"), 0.55, 0.0))
+	return n
+
+
+func _make_torch(pos: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	_add_cyl(n, Vector3(0, 0.45, 0), 0.08, 0.10, 0.9, _mat(Color("#5C4033"), 0.85, 0.0))
+	_add_sphere(n, Vector3(0, 0.98, 0), Vector3(0.18, 0.24, 0.18), _unlit_mat(Color("#FF922B")))
+	return n
+
+
+func _make_planet(pos: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	_add_sphere(n, Vector3.ZERO, Vector3(0.55, 0.55, 0.55), _mat(Color("#FF9F1C"), 0.5, 0.1))
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.72
+	tm.outer_radius = 0.92
+	ring.mesh = tm
+	ring.rotation_degrees = Vector3(72, 0, 20)
+	ring.material_override = _unlit_mat(Color("#FFE066"))
+	n.add_child(ring)
+	return n
+
+
+func _make_mushroom(pos: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	_add_cyl(n, Vector3(0, 0.14, 0), 0.09, 0.12, 0.28, _mat(Color("#FFF3E0"), 0.8, 0.0))
+	_add_sphere(n, Vector3(0, 0.31, 0), Vector3(0.24, 0.14, 0.24), _mat(Color("#FF595E"), 0.5, 0.0))
+	return n
+
+
+func _make_flower(pos: Vector3, petal_col: Color) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	_add_cyl(n, Vector3(0, 0.13, 0), 0.03, 0.03, 0.26, _mat(Color("#2D9C5A"), 0.8, 0.0))
+	_add_sphere(n, Vector3(0, 0.28, 0), Vector3(0.14, 0.08, 0.14), _mat(petal_col, 0.45, 0.0))
+	return n
+
+
+func _make_rock(pos: Vector3, r: float, col: Color) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	_add_sphere(n, Vector3(0, r * 0.32, 0), Vector3(r, r * 0.65, r), _mat(col, 0.88, 0.0))
+	return n
+
+
+func _make_star_pillar(pos: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	_add_cyl(n, Vector3(0, 0.5, 0), 0.14, 0.18, 1.0, _mat(Color("#F3F0FF"), 0.7, 0.0))
+	var gem := MeshInstance3D.new()
+	var gm := BoxMesh.new()
+	gm.size = Vector3(0.4, 0.4, 0.4)
+	gem.mesh = gm
+	gem.position.y = 1.35
+	gem.rotation_degrees = Vector3(45, 45, 0)
+	gem.material_override = _unlit_mat(Color("#FFE066"))
+	n.add_child(gem)
+	return n
+
+
+func _build_flag(pos: Vector3) -> void:
+	var fg := Node3D.new()
+	fg.position = pos
+	_add_cyl(fg, Vector3(0, 1.0, 0), 0.055, 0.065, 2.0, _mat(Color("#5C4033"), 0.8, 0.0))
+	_add_sphere(fg, Vector3(0, 2.05, 0), Vector3(0.12, 0.12, 0.12), _mat(Color("#FFE066"), 0.3, 0.5))
+	_flag_cloth = MeshInstance3D.new()
+	var fm := BoxMesh.new()
+	fm.size = Vector3(0.95, 0.56, 0.06)
+	_flag_cloth.mesh = fm
+	_flag_cloth.position = Vector3(0.48, 1.66, 0.0)
+	_flag_cloth.material_override = _mat(Color("#FF595E"), 0.55, 0.0)
+	fg.add_child(_flag_cloth)
+	_goal_root.add_child(fg)
+
+
+func _build_treasure_chest(pos: Vector3) -> void:
+	var ch := Node3D.new()
+	ch.position = pos
+	var wood_mat := _mat(Color("#A0522D"), 0.72, 0.05)
+	var gold_mat := _mat(Color("#FFD166"), 0.28, 0.75)
+
+	var base := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(1.15, 0.68, 0.80)
+	base.mesh = bm
+	base.position.y = 0.34
+	base.material_override = wood_mat
+	ch.add_child(base)
+
+	var trim := MeshInstance3D.new()
+	var trm := BoxMesh.new()
+	trm.size = Vector3(1.19, 0.12, 0.84)
+	trim.mesh = trm
+	trim.position.y = 0.60
+	trim.material_override = gold_mat
+	ch.add_child(trim)
+
+	var lock := MeshInstance3D.new()
+	var lkm := BoxMesh.new()
+	lkm.size = Vector3(0.22, 0.24, 0.10)
+	lock.mesh = lkm
+	lock.position = Vector3(0.0, 0.56, 0.43)
+	lock.material_override = gold_mat
+	ch.add_child(lock)
+
+	_chest_lid = Node3D.new()
+	_chest_lid.position = Vector3(0.0, 0.68, -0.40)
+	var lid_mesh := MeshInstance3D.new()
+	var lm := BoxMesh.new()
+	lm.size = Vector3(1.17, 0.32, 0.82)
+	lid_mesh.mesh = lm
+	lid_mesh.position = Vector3(0.0, 0.16, 0.40)
+	lid_mesh.material_override = _mat(Color("#C06C38"), 0.68, 0.05)
+	_chest_lid.add_child(lid_mesh)
+	ch.add_child(_chest_lid)
+
+	_chest_star = MeshInstance3D.new()
+	var sm := BoxMesh.new()
+	sm.size = Vector3(0.46, 0.46, 0.46)
+	_chest_star.mesh = sm
+	_chest_star.position = Vector3(0.0, 1.65, 0.0)
+	_chest_star.rotation_degrees = Vector3(45, 45, 0)
+	_chest_star.material_override = _unlit_mat(Color("#FFE066"))
+	ch.add_child(_chest_star)
+
+	_goal_root.add_child(ch)
+
+
+func _rebuild_bridge_slots() -> void:
+	_clear_children(_bridge_root)
+	_slots.clear()
+	_bonus_crystal = null
+
+	# Two catenary bridge ropes
+	var rope_mat := _mat(Color("#FFD166") if is_bonus_bridge else Color("#C7925E"), 0.65 if is_bonus_bridge else 0.88, 0.2 if is_bonus_bridge else 0.0)
+	var left_x: float = -_cliff_edge_x
+	var right_x: float = _cliff_edge_x
+	for rz in [-0.72, 0.72]:
+		var segs: int = 14
+		for i in range(segs):
+			var u0: float = float(i) / float(segs)
+			var u1: float = float(i + 1) / float(segs)
+			var p0 := Vector3(lerpf(left_x, right_x, u0), 0.78 - sin(u0 * PI) * 0.28, rz)
+			var p1 := Vector3(lerpf(left_x, right_x, u1), 0.78 - sin(u1 * PI) * 0.28, rz)
+			var seg := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.045
+			cm.bottom_radius = 0.045
+			cm.height = p0.distance_to(p1)
+			seg.mesh = cm
+			seg.position = (p0 + p1) * 0.5
+			seg.quaternion = Quaternion(Vector3.UP, (p1 - p0).normalized())
+			seg.material_override = rope_mat
+			_bridge_root.add_child(seg)
+
+	# Floating 3D Bonus Crystal above bonus bridges!
+	if is_bonus_bridge:
+		_bonus_crystal = Node3D.new()
+		_bonus_crystal.position = Vector3(0.0, 2.35, 0.0)
+		var cm := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.55, 0.55, 0.55)
+		cm.mesh = bm
+		cm.rotation_degrees = Vector3(45, 45, 0)
+		cm.material_override = _unlit_mat(Color("#FFD43B"))
+		_bonus_crystal.add_child(cm)
+		var lbl_b := Label3D.new()
+		lbl_b.text = "2×"
+		lbl_b.font = _font_bold
+		lbl_b.font_size = 96
+		lbl_b.pixel_size = 0.0068
+		lbl_b.modulate = Color("#FFFFFF")
+		lbl_b.outline_modulate = Color("#B85000")
+		lbl_b.outline_size = 18
+		lbl_b.position = Vector3(0.0, 0.78, 0.0)
+		lbl_b.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl_b.no_depth_test = true
+		_bonus_crystal.add_child(lbl_b)
+		_bridge_root.add_child(_bonus_crystal)
+
+	# Adjust Label3D size gently for 7..9 letter bridges so letters & numbers pop clearly on phones
+	var lbl_px: float = 0.0074 if gap_count <= 5 else (0.0068 if gap_count <= 7 else 0.0062)
+	_base_lbl_px = lbl_px
+	var num_px: float = 0.0066 if gap_count <= 6 else 0.0058
+
+	var start_x: float = -float(gap_count - 1) * _slot_spacing * 0.5
+	for i in range(gap_count):
+		var is_pre_locked: bool = locked_slots.has(i)
+		var slot_pos := Vector3(start_x + float(i) * _slot_spacing, _deck_y - 0.14, 0.0)
+		var slot_root := Node3D.new()
+		slot_root.position = slot_pos
+		_bridge_root.add_child(slot_root)
+
+		var empty_frame := MeshInstance3D.new()
+		var efm := BoxMesh.new()
+		efm.size = Vector3(_plank_w, 0.26, 1.18)
+		empty_frame.mesh = efm
+		empty_frame.material_override = _unlit_mat(Color(1.0, 1.0, 1.0, 0.52), true)
+		slot_root.add_child(empty_frame)
+
+		var empty_num := Label3D.new()
+		empty_num.text = str(i + 1) if _format_case_enabled else "?"
+		empty_num.font = _font_bold
+		empty_num.font_size = 96
+		empty_num.pixel_size = num_px
+		empty_num.modulate = Color("#FFFFFF")
+		empty_num.outline_modulate = Color("#1F2D3D")
+		empty_num.outline_size = 14
+		empty_num.position = Vector3(0.0, 0.80, 0.0)
+		empty_num.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		empty_num.no_depth_test = true
+		slot_root.add_child(empty_num)
+
+		var plank := Node3D.new()
+		plank.visible = is_pre_locked
+		slot_root.add_child(plank)
+
+		var top_col: Color = Color("#FFE066") if is_pre_locked else Color("#F7BE60")
+		var base_col: Color = Color("#B8860B") if is_pre_locked else Color("#B06A1E")
+		if _slot_tints.has(i):
+			top_col = _slot_tints[i]
+			base_col = top_col.darkened(0.28)
+
+		var plank_base := MeshInstance3D.new()
+		var pbm := BoxMesh.new()
+		pbm.size = Vector3(_plank_w, 0.30, 1.24)
+		plank_base.mesh = pbm
+		plank_base.position.y = -0.06
+		plank_base.material_override = _mat(base_col, 0.58 if is_pre_locked else 0.72, 0.3 if is_pre_locked else 0.0)
+		plank.add_child(plank_base)
+
+		var plank_top := MeshInstance3D.new()
+		var ptm := BoxMesh.new()
+		ptm.size = Vector3(_plank_w - 0.04, 0.16, 1.16)
+		plank_top.mesh = ptm
+		plank_top.position.y = 0.09
+		plank_top.material_override = _mat(top_col, 0.36 if is_pre_locked else 0.52, 0.35 if is_pre_locked else 0.05)
+		plank.add_child(plank_top)
+
+		var bolt_mat := _mat(Color("#FFFFFF") if is_pre_locked else Color("#8D5524"), 0.35, 0.45)
+		for bx in [-1.0, 1.0]:
+			for bz in [-1.0, 1.0]:
+				var bolt := _add_cyl(plank, Vector3(bx * (_plank_w * 0.35), 0.17, bz * 0.42), 0.04, 0.04, 0.06, bolt_mat)
+				bolt.name = "Bolt"
+
+		var vr_mat := _mat(Color("#D4A373"), 0.85, 0.0)
+		for rz in [-0.60, 0.60]:
+			_add_cyl(plank, Vector3(0.0, 0.42, rz), 0.025, 0.025, 0.68, vr_mat)
+
+		var lbl := Label3D.new()
+		lbl.font = _font_bold
+		lbl.font_size = 128
+		lbl.pixel_size = lbl_px
+		lbl.modulate = Color("#FFF9DB") if is_pre_locked else Color("#FFFFFF")
+		lbl.outline_modulate = Color("#7C4700") if is_pre_locked else Color("#5C2E00")
+		lbl.outline_size = 20
+		lbl.position = Vector3(0.0, 0.94, 0.0)
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.no_depth_test = true
+		if is_pre_locked:
+			_apply_slot_label(lbl, str(locked_slots[i]), true)
+		plank.add_child(lbl)
+
+		_slots.append({
+			"root": slot_root,
+			"empty_frame": empty_frame,
+			"empty_num": empty_num,
+			"plank": plank,
+			"plank_base": plank_base,
+			"plank_top": plank_top,
+			"label": lbl,
+			"letter": str(locked_slots[i]) if is_pre_locked else "",
+			"pre_locked": is_pre_locked,
+			"is_first_empty": false,
+			"base_pos": slot_pos,
+			"scale_cur": 1.0,
+			"dip": 0.0,
+			"glow": 0.0,
+			"locked": is_pre_locked
+		})
+
+
+func _apply_slot_label(lbl: Label3D, raw_text: String, is_pre_locked: bool) -> void:
+	var disp: String = WordDB.format_letter(raw_text, lowercase_mode) if _format_case_enabled else raw_text
+	lbl.text = disp
+	var ln: int = disp.length()
+	var scale_f: float = 1.0
+	if ln == 2:
+		scale_f = 0.84
+	elif ln == 3:
+		scale_f = 0.68
+	elif ln == 4:
+		scale_f = 0.56
+	elif ln >= 5:
+		scale_f = 0.48
+	lbl.pixel_size = _base_lbl_px * scale_f
+	var first_cp: int = disp.unicode_at(0) if ln > 0 else 0
+	if first_cp > 0x2600:
+		lbl.outline_size = 0
+		lbl.modulate = Color.WHITE
+	else:
+		lbl.outline_size = 20
+		lbl.modulate = Color("#FFF9DB") if is_pre_locked else Color("#FFFFFF")
+
+
+func _set_plank_tint(s: Dictionary, top_col: Color, base_col: Color) -> void:
+	(s["plank_top"] as MeshInstance3D).material_override = _mat(top_col, 0.44, 0.12)
+	(s["plank_base"] as MeshInstance3D).material_override = _mat(base_col, 0.66, 0.06)
+
+
+# ==================== 8 ARTICULATED 3D CHARACTERS ====================
+func _rebuild_hero() -> void:
+	if _hero_root != null:
+		_hero_root.queue_free()
+	_hero_tail = null
+	_hero_ear_l = null
+	_hero_ear_r = null
+	_hero_wing_l = null
+	_hero_wing_r = null
+	_hero_eye_l = null
+	_hero_eye_r = null
+
+	_hero_root = Node3D.new()
+	_hero_root.position = _left_hero_pos
+	_hero_root.rotation_degrees = Vector3(0.0, 72.0, 0.0)
+	_diorama_root.add_child(_hero_root)
+
+	match character_id:
+		"panda": _build_panda(_hero_root)
+		"bunny": _build_bunny(_hero_root)
+		"owl": _build_owl(_hero_root)
+		"penguin": _build_penguin(_hero_root)
+		"cat": _build_cat(_hero_root)
+		"robot": _build_robot(_hero_root)
+		"dragon": _build_dragon(_hero_root)
+		_: _build_fox(_hero_root)
+
+	_hero_q_bubble = Node3D.new()
+	_hero_q_bubble.position = Vector3(0.0, 2.05, 0.0)
+	var ql := Label3D.new()
+	ql.text = "?"
+	ql.font = _font_bold
+	ql.font_size = 112
+	ql.pixel_size = 0.0068
+	ql.modulate = Color("#FF9F1C")
+	ql.outline_modulate = Color("#FFFFFF")
+	ql.outline_size = 20
+	ql.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	ql.no_depth_test = true
+	_hero_q_bubble.add_child(ql)
+	_hero_q_bubble.visible = false
+	_hero_root.add_child(_hero_q_bubble)
+
+
+func _build_fox(root: Node3D) -> void:
+	var orange := _mat(Color("#F26419"), 0.62, 0.0)
+	var cream := _mat(Color("#FFF5E6"), 0.72, 0.0)
+	var dark := _mat(Color("#2B2D42"), 0.5, 0.0)
+	var scarf := _mat(Color("#E63946"), 0.55, 0.0)
+	_add_sphere(root, Vector3(0, 0.44, 0), Vector3(0.38, 0.44, 0.34), orange)
+	_add_sphere(root, Vector3(0, 0.42, 0.14), Vector3(0.24, 0.28, 0.22), cream)
+	_add_cyl(root, Vector3(0, 0.78, 0), 0.34, 0.36, 0.14, scarf)
+	_add_sphere(root, Vector3(-0.16, 0.09, 0.06), Vector3(0.14, 0.09, 0.18), dark)
+	_add_sphere(root, Vector3(0.16, 0.09, 0.06), Vector3(0.14, 0.09, 0.18), dark)
+	_add_sphere(root, Vector3(0, 1.08, 0), Vector3(0.46, 0.38, 0.40), orange)
+	_add_sphere(root, Vector3(-0.22, 0.98, 0.20), Vector3(0.22, 0.16, 0.18), cream)
+	_add_sphere(root, Vector3(0.22, 0.98, 0.20), Vector3(0.22, 0.16, 0.18), cream)
+	_add_sphere(root, Vector3(0, 0.99, 0.39), Vector3(0.08, 0.06, 0.07), dark)
+	_hero_eye_l = _add_sphere(root, Vector3(-0.16, 1.12, 0.34), Vector3(0.065, 0.075, 0.05), dark)
+	_hero_eye_r = _add_sphere(root, Vector3(0.16, 1.12, 0.34), Vector3(0.065, 0.075, 0.05), dark)
+	_hero_ear_l = Node3D.new(); _hero_ear_l.position = Vector3(-0.28, 1.38, 0); _add_cone(_hero_ear_l, Vector3(0, 0.20, 0), 0.16, 0.42, orange); root.add_child(_hero_ear_l)
+	_hero_ear_r = Node3D.new(); _hero_ear_r.position = Vector3(0.28, 1.38, 0); _add_cone(_hero_ear_r, Vector3(0, 0.20, 0), 0.16, 0.42, orange); root.add_child(_hero_ear_r)
+	_hero_tail = Node3D.new(); _hero_tail.position = Vector3(0, 0.36, -0.32)
+	_add_sphere(_hero_tail, Vector3(0, 0.16, -0.26), Vector3(0.18, 0.20, 0.36), orange)
+	_add_sphere(_hero_tail, Vector3(0, 0.26, -0.52), Vector3(0.13, 0.13, 0.16), cream)
+	root.add_child(_hero_tail)
+
+
+func _build_panda(root: Node3D) -> void:
+	var white := _mat(Color("#FFFFFF"), 0.72, 0.0)
+	var black := _mat(Color("#2B2D42"), 0.55, 0.0)
+	var green := _mat(Color("#40C057"), 0.55, 0.0)
+	_add_sphere(root, Vector3(0, 0.45, 0), Vector3(0.42, 0.45, 0.38), white)
+	_add_cyl(root, Vector3(0, 0.66, 0), 0.40, 0.42, 0.20, black)
+	_add_cyl(root, Vector3(0, 0.80, 0), 0.35, 0.36, 0.12, green)
+	_add_sphere(root, Vector3(-0.18, 0.10, 0.05), Vector3(0.15, 0.10, 0.18), black)
+	_add_sphere(root, Vector3(0.18, 0.10, 0.05), Vector3(0.15, 0.10, 0.18), black)
+	_add_sphere(root, Vector3(0, 1.10, 0), Vector3(0.48, 0.41, 0.42), white)
+	_add_sphere(root, Vector3(-0.18, 1.14, 0.33), Vector3(0.13, 0.11, 0.06), black)
+	_add_sphere(root, Vector3(0.18, 1.14, 0.33), Vector3(0.13, 0.11, 0.06), black)
+	_hero_eye_l = _add_sphere(root, Vector3(-0.17, 1.14, 0.38), Vector3(0.045, 0.045, 0.03), white)
+	_hero_eye_r = _add_sphere(root, Vector3(0.17, 1.14, 0.38), Vector3(0.045, 0.045, 0.03), white)
+	_add_sphere(root, Vector3(0, 1.00, 0.40), Vector3(0.08, 0.06, 0.06), black)
+	_hero_ear_l = Node3D.new(); _hero_ear_l.position = Vector3(-0.34, 1.44, 0); _add_sphere(_hero_ear_l, Vector3.ZERO, Vector3(0.16, 0.16, 0.12), black); root.add_child(_hero_ear_l)
+	_hero_ear_r = Node3D.new(); _hero_ear_r.position = Vector3(0.34, 1.44, 0); _add_sphere(_hero_ear_r, Vector3.ZERO, Vector3(0.16, 0.16, 0.12), black); root.add_child(_hero_ear_r)
+
+
+func _build_bunny(root: Node3D) -> void:
+	var cream := _mat(Color("#FFF9F2"), 0.72, 0.0)
+	var pink := _mat(Color("#FFA8C5"), 0.55, 0.0)
+	var blue := _mat(Color("#339AF0"), 0.5, 0.0)
+	var dark := _mat(Color("#2B2D42"), 0.45, 0.0)
+	_add_sphere(root, Vector3(0, 0.42, 0), Vector3(0.36, 0.42, 0.34), cream)
+	_add_sphere(root, Vector3(0, 0.25, -0.34), Vector3(0.16, 0.16, 0.16), _mat(Color("#FFFFFF"), 0.85, 0.0))
+	_add_cyl(root, Vector3(0, 0.77, 0.22), 0.10, 0.10, 0.10, blue)
+	_add_sphere(root, Vector3(-0.15, 0.09, 0.06), Vector3(0.14, 0.08, 0.20), pink)
+	_add_sphere(root, Vector3(0.15, 0.09, 0.06), Vector3(0.14, 0.08, 0.20), pink)
+	_add_sphere(root, Vector3(0, 1.06, 0), Vector3(0.44, 0.39, 0.39), cream)
+	_hero_eye_l = _add_sphere(root, Vector3(-0.15, 1.11, 0.34), Vector3(0.06, 0.075, 0.05), dark)
+	_hero_eye_r = _add_sphere(root, Vector3(0.15, 1.11, 0.34), Vector3(0.06, 0.075, 0.05), dark)
+	_add_sphere(root, Vector3(0, 0.99, 0.38), Vector3(0.07, 0.055, 0.06), pink)
+	_hero_ear_l = Node3D.new(); _hero_ear_l.position = Vector3(-0.19, 1.38, 0); _add_sphere(_hero_ear_l, Vector3(0, 0.32, 0), Vector3(0.13, 0.38, 0.10), cream); _add_sphere(_hero_ear_l, Vector3(0, 0.32, 0.06), Vector3(0.07, 0.27, 0.05), pink); root.add_child(_hero_ear_l)
+	_hero_ear_r = Node3D.new(); _hero_ear_r.position = Vector3(0.19, 1.38, 0); _add_sphere(_hero_ear_r, Vector3(0, 0.32, 0), Vector3(0.13, 0.38, 0.10), cream); _add_sphere(_hero_ear_r, Vector3(0, 0.32, 0.06), Vector3(0.07, 0.27, 0.05), pink); root.add_child(_hero_ear_r)
+
+
+func _build_owl(root: Node3D) -> void:
+	var purple := _mat(Color("#7950F2"), 0.60, 0.0)
+	var wing_m := _mat(Color("#5C3FD1"), 0.65, 0.0)
+	var cream := _mat(Color("#F3F0FF"), 0.72, 0.0)
+	var white := _mat(Color("#FFFFFF"), 0.55, 0.0)
+	var dark := _mat(Color("#2B2D42"), 0.4, 0.0)
+	var gold := _mat(Color("#FFB703"), 0.4, 0.2)
+	_add_sphere(root, Vector3(0, 0.68, 0), Vector3(0.46, 0.60, 0.42), purple)
+	_add_sphere(root, Vector3(0, 0.54, 0.22), Vector3(0.32, 0.34, 0.22), cream)
+	_add_sphere(root, Vector3(-0.16, 0.08, 0.08), Vector3(0.13, 0.07, 0.16), gold)
+	_add_sphere(root, Vector3(0.16, 0.08, 0.08), Vector3(0.13, 0.07, 0.16), gold)
+	_add_sphere(root, Vector3(-0.17, 0.96, 0.34), Vector3(0.16, 0.16, 0.06), white)
+	_add_sphere(root, Vector3(0.17, 0.96, 0.34), Vector3(0.16, 0.16, 0.06), white)
+	_hero_eye_l = _add_sphere(root, Vector3(-0.16, 0.96, 0.39), Vector3(0.08, 0.08, 0.04), dark)
+	_hero_eye_r = _add_sphere(root, Vector3(0.16, 0.96, 0.39), Vector3(0.08, 0.08, 0.04), dark)
+	_add_cone(root, Vector3(0, 0.84, 0.43), 0.10, 0.20, gold).rotation_degrees = Vector3(90, 0, 0)
+	_add_cone(root, Vector3(-0.28, 1.24, 0), 0.12, 0.28, wing_m)
+	_add_cone(root, Vector3(0.28, 1.24, 0), 0.12, 0.28, wing_m)
+	_hero_wing_l = Node3D.new(); _hero_wing_l.position = Vector3(-0.44, 0.78, 0); _add_sphere(_hero_wing_l, Vector3(-0.08, -0.14, 0), Vector3(0.14, 0.34, 0.24), wing_m); root.add_child(_hero_wing_l)
+	_hero_wing_r = Node3D.new(); _hero_wing_r.position = Vector3(0.44, 0.78, 0); _add_sphere(_hero_wing_r, Vector3(0.08, -0.14, 0), Vector3(0.14, 0.34, 0.24), wing_m); root.add_child(_hero_wing_r)
+
+
+func _build_penguin(root: Node3D) -> void:
+	var navy := _mat(Color("#1D3557"), 0.55, 0.0)
+	var white := _mat(Color("#FFFFFF"), 0.72, 0.0)
+	var orange := _mat(Color("#FF922B"), 0.45, 0.0)
+	var dark := _mat(Color("#0F172A"), 0.4, 0.0)
+	var scarf := _mat(Color("#38B6FF"), 0.55, 0.0)
+	_add_sphere(root, Vector3(0, 0.62, 0), Vector3(0.42, 0.56, 0.38), navy)
+	_add_sphere(root, Vector3(0, 0.56, 0.18), Vector3(0.30, 0.42, 0.24), white)
+	_add_cyl(root, Vector3(0, 0.90, 0), 0.36, 0.38, 0.12, scarf)
+	_add_sphere(root, Vector3(-0.16, 0.08, 0.10), Vector3(0.15, 0.07, 0.20), orange)
+	_add_sphere(root, Vector3(0.16, 0.08, 0.10), Vector3(0.15, 0.07, 0.20), orange)
+	_hero_eye_l = _add_sphere(root, Vector3(-0.14, 1.06, 0.34), Vector3(0.06, 0.065, 0.04), dark)
+	_hero_eye_r = _add_sphere(root, Vector3(0.14, 1.06, 0.34), Vector3(0.06, 0.065, 0.04), dark)
+	_add_cone(root, Vector3(0, 0.95, 0.40), 0.10, 0.22, orange).rotation_degrees = Vector3(90, 0, 0)
+	_hero_wing_l = Node3D.new(); _hero_wing_l.position = Vector3(-0.42, 0.72, 0); _add_sphere(_hero_wing_l, Vector3(-0.08, -0.15, 0), Vector3(0.11, 0.30, 0.20), navy); root.add_child(_hero_wing_l)
+	_hero_wing_r = Node3D.new(); _hero_wing_r.position = Vector3(0.42, 0.72, 0); _add_sphere(_hero_wing_r, Vector3(0.08, -0.15, 0), Vector3(0.11, 0.30, 0.20), navy); root.add_child(_hero_wing_r)
+
+
+func _build_cat(root: Node3D) -> void:
+	var white := _mat(Color("#FFF5F8"), 0.68, 0.0)
+	var pink := _mat(Color("#FF85A1"), 0.55, 0.0)
+	var dark := _mat(Color("#2B2D42"), 0.45, 0.0)
+	var collar := _mat(Color("#9775FA"), 0.5, 0.1)
+	_add_sphere(root, Vector3(0, 0.44, 0), Vector3(0.36, 0.42, 0.34), white)
+	_add_cyl(root, Vector3(0, 0.78, 0), 0.32, 0.34, 0.11, collar)
+	_add_sphere(root, Vector3(-0.15, 0.09, 0.05), Vector3(0.13, 0.08, 0.17), pink)
+	_add_sphere(root, Vector3(0.15, 0.09, 0.05), Vector3(0.13, 0.08, 0.17), pink)
+	_add_sphere(root, Vector3(0, 1.07, 0), Vector3(0.44, 0.37, 0.38), white)
+	_hero_eye_l = _add_sphere(root, Vector3(-0.16, 1.11, 0.33), Vector3(0.06, 0.075, 0.05), dark)
+	_hero_eye_r = _add_sphere(root, Vector3(0.16, 1.11, 0.33), Vector3(0.06, 0.075, 0.05), dark)
+	_add_sphere(root, Vector3(0, 0.99, 0.37), Vector3(0.07, 0.05, 0.06), pink)
+	_hero_ear_l = Node3D.new(); _hero_ear_l.position = Vector3(-0.27, 1.37, 0); _add_cone(_hero_ear_l, Vector3(0, 0.18, 0), 0.14, 0.36, pink); root.add_child(_hero_ear_l)
+	_hero_ear_r = Node3D.new(); _hero_ear_r.position = Vector3(0.27, 1.37, 0); _add_cone(_hero_ear_r, Vector3(0, 0.18, 0), 0.14, 0.36, pink); root.add_child(_hero_ear_r)
+	_hero_tail = Node3D.new(); _hero_tail.position = Vector3(0, 0.34, -0.32); _add_sphere(_hero_tail, Vector3(0, 0.25, -0.22), Vector3(0.10, 0.28, 0.14), pink); root.add_child(_hero_tail)
+
+
+func _build_robot(root: Node3D) -> void:
+	var silver := _mat(Color("#CBD5E1"), 0.28, 0.65)
+	var blue := _mat(Color("#38B6FF"), 0.35, 0.2)
+	var screen := _unlit_mat(Color("#0B1026"))
+	var glow := _unlit_mat(Color("#63E6BE"))
+	var bm := BoxMesh.new(); bm.size = Vector3(0.68, 0.62, 0.52)
+	var body := MeshInstance3D.new(); body.mesh = bm; body.position = Vector3(0, 0.50, 0); body.material_override = silver; root.add_child(body)
+	var hm := BoxMesh.new(); hm.size = Vector3(0.76, 0.58, 0.62)
+	var head := MeshInstance3D.new(); head.mesh = hm; head.position = Vector3(0, 1.12, 0); head.material_override = silver; root.add_child(head)
+	var sm := BoxMesh.new(); sm.size = Vector3(0.58, 0.34, 0.08)
+	var visor := MeshInstance3D.new(); visor.mesh = sm; visor.position = Vector3(0, 1.12, 0.30); visor.material_override = screen; root.add_child(visor)
+	_hero_eye_l = _add_sphere(root, Vector3(-0.15, 1.12, 0.35), Vector3(0.065, 0.075, 0.03), glow)
+	_hero_eye_r = _add_sphere(root, Vector3(0.15, 1.12, 0.35), Vector3(0.065, 0.075, 0.03), glow)
+	_add_cyl(root, Vector3(0, 1.54, 0), 0.03, 0.03, 0.30, blue)
+	_add_sphere(root, Vector3(0, 1.72, 0), Vector3(0.10, 0.10, 0.10), _unlit_mat(Color("#FFE066")))
+	_add_sphere(root, Vector3(-0.18, 0.10, 0.04), Vector3(0.14, 0.10, 0.20), blue)
+	_add_sphere(root, Vector3(0.18, 0.10, 0.04), Vector3(0.14, 0.10, 0.20), blue)
+
+
+func _build_dragon(root: Node3D) -> void:
+	var emerald := _mat(Color("#2B8A3E"), 0.50, 0.15)
+	var gold := _mat(Color("#FFD43B"), 0.32, 0.45)
+	var belly := _mat(Color("#FFE066"), 0.65, 0.0)
+	var dark := _mat(Color("#1F2D3D"), 0.4, 0.0)
+	var fire := _unlit_mat(Color("#FF6B35"))
+	_add_sphere(root, Vector3(0, 0.52, 0), Vector3(0.42, 0.48, 0.38), emerald)
+	_add_sphere(root, Vector3(0, 0.48, 0.18), Vector3(0.26, 0.32, 0.22), belly)
+	_add_sphere(root, Vector3(-0.18, 0.09, 0.08), Vector3(0.14, 0.09, 0.20), emerald)
+	_add_sphere(root, Vector3(0.18, 0.09, 0.08), Vector3(0.14, 0.09, 0.20), emerald)
+	_add_sphere(root, Vector3(0, 1.12, 0.04), Vector3(0.44, 0.36, 0.42), emerald)
+	_hero_eye_l = _add_sphere(root, Vector3(-0.16, 1.16, 0.38), Vector3(0.065, 0.075, 0.05), dark)
+	_hero_eye_r = _add_sphere(root, Vector3(0.16, 1.16, 0.38), Vector3(0.065, 0.075, 0.05), dark)
+	_add_cone(root, Vector3(-0.22, 1.48, -0.05), 0.10, 0.32, gold)
+	_add_cone(root, Vector3(0.22, 1.48, -0.05), 0.10, 0.32, gold)
+	_hero_wing_l = Node3D.new(); _hero_wing_l.position = Vector3(-0.40, 0.72, -0.10); _add_sphere(_hero_wing_l, Vector3(-0.22, 0.14, 0), Vector3(0.28, 0.18, 0.12), fire); root.add_child(_hero_wing_l)
+	_hero_wing_r = Node3D.new(); _hero_wing_r.position = Vector3(0.40, 0.72, -0.10); _add_sphere(_hero_wing_r, Vector3(0.22, 0.14, 0), Vector3(0.28, 0.18, 0.12), fire); root.add_child(_hero_wing_r)
+	_hero_tail = Node3D.new(); _hero_tail.position = Vector3(0, 0.34, -0.34); _add_sphere(_hero_tail, Vector3(0, 0.08, -0.28), Vector3(0.15, 0.14, 0.32), emerald); _add_cone(_hero_tail, Vector3(0, 0.16, -0.58), 0.10, 0.22, fire); root.add_child(_hero_tail)
+
+
+func _add_sphere(parent: Node3D, pos: Vector3, radii: Vector3, mat: StandardMaterial3D) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 14
+	sm.rings = 8
+	mi.mesh = sm
+	mi.position = pos
+	mi.scale = radii
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+
+func _add_cyl(parent: Node3D, pos: Vector3, tr: float, br: float, h: float, mat: StandardMaterial3D) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = tr
+	cm.bottom_radius = br
+	cm.height = h
+	mi.mesh = cm
+	mi.position = pos
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+
+func _add_cone(parent: Node3D, pos: Vector3, r: float, h: float, mat: StandardMaterial3D) -> MeshInstance3D:
+	return _add_cyl(parent, pos, 0.0, r, h, mat)
+
+
+# ==================== PARTICLES ====================
+func _spawn_sparkles(pos: Vector3, count: int, colors: Array[Color]) -> void:
+	for i in range(count):
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3.ONE * randf_range(0.12, 0.22)
+		mi.mesh = bm
+		mi.position = pos
+		mi.material_override = _unlit_mat(colors[i % colors.size()])
+		_particles_root.add_child(mi)
+		var a: float = TAU * float(i) / float(count) + randf_range(-0.3, 0.3)
+		var spd: float = randf_range(1.8, 3.6)
+		_particles.append({
+			"node": mi,
+			"vel": Vector3(cos(a) * spd, randf_range(1.8, 3.8), sin(a) * spd * 0.7),
+			"life": randf_range(0.45, 0.80),
+			"spin": Vector3(randf_range(-8, 8), randf_range(-8, 8), randf_range(-8, 8)),
+			"gravity": 7.5
+		})
+
+
+func _spawn_confetti(pos: Vector3, count: int) -> void:
+	var cols: Array[Color] = [
+		Color("#FF6B6B"), Color("#FFD93D"), Color("#6BCB77"),
+		Color("#4D96FF"), Color("#FF9FF3"), Color("#FFA94D")
+	]
+	for i in range(count):
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.24, 0.06, 0.16)
+		mi.mesh = bm
+		mi.position = pos + Vector3(randf_range(-0.6, 0.6), randf_range(-0.1, 0.4), randf_range(-0.4, 0.4))
+		mi.material_override = _unlit_mat(cols[i % cols.size()])
+		_particles_root.add_child(mi)
+		_particles.append({
+			"node": mi,
+			"vel": Vector3(randf_range(-3.6, 3.6), randf_range(3.8, 7.2), randf_range(-2.6, 2.6)),
+			"life": randf_range(1.4, 2.4),
+			"spin": Vector3(randf_range(-10, 10), randf_range(-10, 10), randf_range(-10, 10)),
+			"gravity": 6.8
+		})
+
+
+# ==================== ANIMATION LOOP ====================
+func _process(delta: float) -> void:
+	var dt: float = minf(delta, 0.05)
+	_time += dt
+
+	_camera.position = _camera.position.lerp(_cam_target_pos, minf(1.0, dt * 6.0))
+	_camera.look_at(_cam_look_at, Vector3.UP)
+
+	if _sun_rays != null:
+		_sun_rays.rotation.z = _time * 0.35
+
+	for c in _clouds:
+		var node: Node3D = c["node"]
+		node.position.x += float(c["speed"]) * dt
+		node.position.y = float(c["base_y"]) + sin(_time * 0.9 + node.position.z) * 0.14
+		if node.position.x > 11.5:
+			node.position.x = -11.5
+
+	for i in range(_water_ripples.size()):
+		var rm: MeshInstance3D = _water_ripples[i]
+		rm.position.x += dt * (0.45 + float(i % 3) * 0.15)
+		if rm.position.x > 11.5:
+			rm.position.x = -11.5
+
+	if _butterfly != null and _butterfly.visible:
+		_butterfly.position = Vector3(-1.5 + sin(_time * 0.9) * 2.6, 2.6 + cos(_time * 2.6) * 0.35, -1.8)
+		var flap: float = sin(_time * 18.0) * 0.65
+		(_butterfly.get_child(0) as Node3D).rotation.z = flap
+		(_butterfly.get_child(1) as Node3D).rotation.z = -flap
+
+	if _bonus_crystal != null and _bonus_crystal.visible:
+		_bonus_crystal.position.y = 2.35 + sin(_time * 3.8) * 0.22
+		(_bonus_crystal.get_child(0) as Node3D).rotation.y += dt * 2.4
+
+	if _flag_cloth != null:
+		_flag_cloth.rotation.y = sin(_time * 5.0) * 0.22
+	if _chest_star != null:
+		_chest_star.rotation.y += dt * 1.8
+		_chest_star.position.y = 1.65 + sin(_time * 3.5) * 0.15
+	if _chest_lid != null:
+		var target_rx: float = -1.15 if _hero_state == "celebrate" else 0.0
+		_chest_lid.rotation.x = lerpf(_chest_lid.rotation.x, target_rx, minf(1.0, dt * 8.0))
+
+	var wobble_x: float = 0.0
+	if _wobble_timer > 0.0:
+		_wobble_timer = maxf(0.0, _wobble_timer - dt)
+		wobble_x = sin(_wobble_timer * 38.0) * 0.24 * (_wobble_timer / 0.65)
+		if _wobble_timer == 0.0:
+			_hero_state = "idle"
+			if _hero_q_bubble != null:
+				_hero_q_bubble.visible = false
+			for i in range(_slots.size()):
+				var s: Dictionary = _slots[i]
+				if str(s["letter"]) != "" and not bool(s["locked"]) and not bool(s["pre_locked"]):
+					var tc: Color = _slot_tints[i] if _slot_tints.has(i) else Color("#F7BE60")
+					var bc: Color = tc.darkened(0.28) if _slot_tints.has(i) else Color("#B06A1E")
+					_set_plank_tint(s, tc, bc)
+
+	for i in range(_slots.size()):
+		var s: Dictionary = _slots[i]
+		var root: Node3D = s["root"]
+		s["scale_cur"] = lerpf(float(s["scale_cur"]), 1.0, minf(1.0, dt * 14.0))
+		s["dip"] = maxf(0.0, float(s["dip"]) - dt * 1.6)
+		s["glow"] = maxf(0.0, float(s["glow"]) - dt * 1.5)
+
+		var bp: Vector3 = s["base_pos"]
+		var is_wobble_target: bool = (str(s["letter"]) != "" and not bool(s["pre_locked"]))
+		var wx: float = wobble_x * (1.0 if i % 2 == 0 else -0.8) if is_wobble_target else 0.0
+		root.position = Vector3(bp.x + wx, bp.y - float(s["dip"]), bp.z)
+		root.scale = Vector3.ONE * float(s["scale_cur"])
+
+		if str(s["letter"]) == "":
+			var ef: MeshInstance3D = s["empty_frame"]
+			var en: Label3D = s["empty_num"]
+			var is_next: bool = (bool(s["is_first_empty"]) and _hero_state == "idle")
+			if is_next:
+				var pulse: float = 0.5 + 0.5 * sin(_time * 6.0)
+				ef.material_override = _unlit_mat(Color(1.0, 0.78, 0.25, 0.62 + pulse * 0.25), true)
+				en.modulate = Color("#FFE066")
+				ef.scale = Vector3.ONE * (1.0 + pulse * 0.06)
+			else:
+				ef.material_override = _unlit_mat(Color(1.0, 1.0, 1.0, 0.44), true)
+				en.modulate = Color("#FFFFFF")
+				ef.scale = Vector3.ONE
+
+	_update_hero_anim(dt)
+
+	if _is_panning:
+		_pan_t += dt * 1.55
+		var ease_t: float = _pan_t * _pan_t * (3.0 - 2.0 * _pan_t)
+		_diorama_root.position.x = -ease_t * (16.0 + float(gap_count) * 1.5)
+		if _pan_t >= 1.0:
+			_is_panning = false
+			_diorama_root.position.x = 0.0
+			if _on_pan_done_cb.is_valid():
+				var cb := _on_pan_done_cb
+				_on_pan_done_cb = Callable()
+				cb.call()
+
+	for i in range(_particles.size() - 1, -1, -1):
+		var p: Dictionary = _particles[i]
+		p["life"] = float(p["life"]) - dt
+		var node: MeshInstance3D = p["node"]
+		if float(p["life"]) <= 0.0:
+			node.queue_free()
+			_particles.remove_at(i)
+			continue
+		var vel: Vector3 = p["vel"]
+		vel.y -= float(p["gravity"]) * dt
+		p["vel"] = vel
+		node.position += vel * dt
+		var sp: Vector3 = p["spin"]
+		node.rotation += sp * dt
+		if float(p["life"]) < 0.35:
+			node.scale = Vector3.ONE * maxf(0.01, float(p["life"]) / 0.35)
+
+
+func _update_hero_anim(dt: float) -> void:
+	if _hero_root == null:
+		return
+
+	if _hero_tail != null:
+		_hero_tail.rotation.y = sin(_time * 6.5) * 0.35
+	if _hero_wing_l != null and _hero_wing_r != null:
+		var fl: float = sin(_time * 18.0) * 0.55 if _hero_state == "celebrate" else sin(_time * 3.0) * 0.10
+		_hero_wing_l.rotation.z = fl
+		_hero_wing_r.rotation.z = -fl
+	if _hero_ear_l != null and _hero_ear_r != null and character_id == "bunny":
+		var eb: float = sin(_time * 6.0) * 0.10
+		_hero_ear_l.rotation.x = eb
+		_hero_ear_r.rotation.x = -eb
+
+	var blink: bool = fmod(_time, 3.8) > 3.65
+	if _hero_eye_l != null and _hero_eye_r != null:
+		var sy: float = 0.015 if blink else (0.045 if character_id == "panda" else 0.075)
+		_hero_eye_l.scale.y = sy
+		_hero_eye_r.scale.y = sy
+
+	if _hero_state == "crossing" and _cross_waypoints.size() >= 2:
+		var segs: int = _cross_waypoints.size() - 1
+		var step_dur: float = 0.24 if gap_count >= 7 else 0.30
+		_cross_progress += dt / step_dur
+		var seg_idx: int = mini(segs - 1, int(floor(_cross_progress)))
+		var local_t: float = clampf(_cross_progress - float(seg_idx), 0.0, 1.0)
+		var p0: Vector3 = _cross_waypoints[seg_idx]
+		var p1: Vector3 = _cross_waypoints[seg_idx + 1]
+		var pos: Vector3 = p0.lerp(p1, local_t)
+		pos.y += sin(local_t * PI) * 0.72
+		_hero_root.position = pos
+		_hero_root.rotation_degrees = Vector3(0.0, 90.0, 0.0)
+
+		if seg_idx > 0 and seg_idx <= _slots.size() and _last_stepped_plank < seg_idx - 1:
+			_last_stepped_plank = seg_idx - 1
+			_slots[_last_stepped_plank]["dip"] = 0.24
+			_spawn_sparkles(_slots[_last_stepped_plank]["base_pos"] + Vector3(0, 0.25, 0), 6, [Color("#FFE066"), Color("#FFFFFF")])
+			if _on_step_cb.is_valid():
+				_on_step_cb.call(_last_stepped_plank)
+
+		if _cross_progress >= float(segs):
+			_hero_root.position = _cross_waypoints[_cross_waypoints.size() - 1]
+			_hero_root.rotation_degrees = Vector3(0.0, 0.0, 0.0)
+			_hero_state = "celebrate"
+			_celebrate_timer = 0.75
+			if _on_cross_done_cb.is_valid():
+				var cb := _on_cross_done_cb
+				_on_cross_done_cb = Callable()
+				cb.call()
+
+	elif _hero_state == "celebrate":
+		_celebrate_timer = maxf(0.0, _celebrate_timer - dt)
+		var hop: float = absf(sin(_time * 9.0)) * 0.56
+		_hero_root.position = Vector3(_right_hero_pos.x, _right_hero_pos.y + hop, _right_hero_pos.z)
+		_hero_root.rotation_degrees = Vector3(0.0, fmod(_time * 320.0, 360.0), 0.0)
+
+	elif _hero_state == "curious":
+		_hero_root.position = _left_hero_pos
+		_hero_root.rotation_degrees = Vector3(0.0, 35.0, sin(_time * 12.0) * 12.0)
+
+	else:
+		var bob: float = absf(sin(_time * 3.1)) * 0.08
+		_hero_root.position = Vector3(_left_hero_pos.x, _left_hero_pos.y + bob, _left_hero_pos.z)
+		_hero_root.rotation_degrees = Vector3(0.0, 72.0, 0.0)
+
+
+# ==================== MATERIAL HELPERS ====================
+func _mat(col: Color, roughness: float = 0.7, metallic: float = 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = roughness
+	m.metallic = metallic
+	if col.a < 0.99:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return m
+
+
+func _unlit_mat(col: Color, transparent: bool = false) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if transparent or col.a < 0.99:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return m

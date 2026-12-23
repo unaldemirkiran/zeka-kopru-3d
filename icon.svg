@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38B6FF"/>
+      <stop offset="100%" stop-color="#C6F0FF"/>
+    </linearGradient>
+    <linearGradient id="plank" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFE08A"/>
+      <stop offset="100%" stop-color="#E69F45"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#sky)"/>
+  <!-- Sun -->
+  <circle cx="408" cy="112" r="52" fill="#FFE066"/>
+  <!-- Water -->
+  <rect x="0" y="388" width="512" height="124" rx="24" fill="#0088CC"/>
+  <!-- Cliffs -->
+  <path d="M0 296 H112 Q128 296 128 312 V512 H0 Z" fill="#8C6239"/>
+  <rect x="0" y="282" width="132" height="36" rx="16" fill="#58B947"/>
+  <path d="M512 296 H400 Q384 296 384 312 V512 H512 Z" fill="#8C6239"/>
+  <rect x="380" y="282" width="132" height="36" rx="16" fill="#58B947"/>
+  <!-- Rope -->
+  <path d="M116 268 Q256 320 396 268" fill="none" stroke="#B07D4F" stroke-width="10"/>
+  <!-- Planks: E - V -->
+  <rect x="148" y="276" width="98" height="104" rx="20" fill="#B06A1E"/>
+  <rect x="148" y="266" width="98" height="104" rx="20" fill="url(#plank)"/>
+  <text x="197" y="336" text-anchor="middle" font-family="Arial Rounded MT Bold, Arial, sans-serif" font-size="60" font-weight="900" fill="#FFFFFF">E</text>
+  <rect x="266" y="276" width="98" height="104" rx="20" fill="#B06A1E"/>
+  <rect x="266" y="266" width="98" height="104" rx="20" fill="url(#plank)"/>
+  <text x="315" y="336" text-anchor="middle" font-family="Arial Rounded MT Bold, Arial, sans-serif" font-size="60" font-weight="900" fill="#FFFFFF">V</text>
+  <!-- Cute Fox Head -->
+  <polygon points="184,142 208,82 238,132" fill="#F26419"/>
+  <polygon points="328,142 304,82 274,132" fill="#F26419"/>
+  <ellipse cx="256" cy="176" rx="74" ry="58" fill="#F26419"/>
+  <ellipse cx="218" cy="196" rx="34" ry="26" fill="#FFF8F0"/>
+  <ellipse cx="294" cy="196" rx="34" ry="26" fill="#FFF8F0"/>
+  <circle cx="228" cy="170" r="10" fill="#2B2D42"/>
+  <circle cx="284" cy="170" r="10" fill="#2B2D42"/>
+  <circle cx="232" cy="166" r="3.5" fill="#FFFFFF"/>
+  <circle cx="288" cy="166" r="3.5" fill="#FFFFFF"/>
+  <ellipse cx="256" cy="192" rx="11" ry="8" fill="#2B2D42"/>
+</svg>
