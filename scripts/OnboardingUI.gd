@@ -83,6 +83,29 @@ func can_cancel() -> bool:
 	return _allow_cancel
 
 
+func handle_back_pressed() -> bool:
+	if _step > 0:
+		SoundFX.play_ui_click()
+		_step -= 1
+		_render_step()
+		return true
+	if _allow_cancel:
+		SoundFX.play_ui_click()
+		visible = false
+		onboarding_cancelled.emit()
+		return true
+	return false
+
+
+func _make_scroll_children_pass(node: Node) -> void:
+	for ch in node.get_children():
+		if ch is Control:
+			var ctrl := ch as Control
+			if ctrl.mouse_filter == Control.MOUSE_FILTER_STOP:
+				ctrl.mouse_filter = Control.MOUSE_FILTER_PASS
+		_make_scroll_children_pass(ch)
+
+
 func open_wizard(allow_cancel: bool = false, as_new_profile: bool = false, edit_current: bool = false) -> void:
 	_allow_cancel = allow_cancel
 	_as_new_profile = as_new_profile
@@ -257,6 +280,7 @@ func _build_shell(safe_top: int, safe_bottom: int) -> void:
 	card_vb.add_child(_sub_lbl)
 
 	_scroll = ScrollContainer.new()
+	_scroll.scroll_deadzone = 8
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
@@ -380,6 +404,7 @@ func _render_step() -> void:
 		_next_btn.text = "✓ TERCİHLERİMİ KAYDET" if _edit_current else "🚀 DÜNYAMI KUR! (+50 🪙)"
 		_next_btn.add_theme_stylebox_override("normal", _style_box(Color("#FF922B"), 16, Color("#D9480F"), 5))
 		_build_step3_talents()
+	_make_scroll_children_pass(_scroll)
 
 
 func _build_step1_identity() -> void:

@@ -40,6 +40,15 @@ func setup(font_bold: Font) -> void:
 	_build_profile_modal()
 
 
+func _make_scroll_children_pass(node: Node) -> void:
+	for ch in node.get_children():
+		if ch is Control:
+			var ctrl := ch as Control
+			if ctrl.mouse_filter == Control.MOUSE_FILTER_STOP:
+				ctrl.mouse_filter = Control.MOUSE_FILTER_PASS
+		_make_scroll_children_pass(ch)
+
+
 func is_any_open() -> bool:
 	return (_modal_shop != null and _modal_shop.visible) \
 		or (_modal_ach != null and _modal_ach.visible) \
@@ -184,6 +193,7 @@ func _build_shop_modal() -> void:
 	vb.add_child(tabs_panel)
 
 	var sc := ScrollContainer.new()
+	sc.scroll_deadzone = 8
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	vb.add_child(sc)
@@ -283,6 +293,7 @@ func _render_shop() -> void:
 		cv.add_child(act_btn)
 		cell.add_child(cv)
 		_shop_grid.add_child(cell)
+	_make_scroll_children_pass(_shop_grid)
 
 
 func _on_shop_action(cat: String, item_id: String, price: int) -> void:
@@ -340,6 +351,7 @@ func _build_ach_modal() -> void:
 	vb.add_child(_ach_summary_lbl)
 
 	var sc := ScrollContainer.new()
+	sc.scroll_deadzone = 8
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	vb.add_child(sc)
@@ -355,6 +367,7 @@ func open_achievements() -> void:
 	if not newly.is_empty():
 		achievements_unlocked.emit(newly)
 	_render_achievements()
+	_make_scroll_children_pass(_ach_vbox)
 	_pop_open(_modal_ach)
 
 
@@ -487,6 +500,7 @@ func _build_profile_modal() -> void:
 	vb.add_child(tabs_p)
 
 	var sc := ScrollContainer.new()
+	sc.scroll_deadzone = 8
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	vb.add_child(sc)
@@ -521,6 +535,7 @@ func _render_profile_modal() -> void:
 		_render_profiles_tab()
 	else:
 		_render_words_tab()
+	_make_scroll_children_pass(_prof_content_vbox)
 
 
 func _render_skills_tab() -> void:

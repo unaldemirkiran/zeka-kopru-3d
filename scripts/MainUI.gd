@@ -124,6 +124,8 @@ var _hub_grid_sig: String = ""
 var _home_tw: Tween
 
 var _academy_scroll: ScrollContainer
+var _scroll_tw: Tween
+var _last_back_ticks_ms: int = 0
 var _academy_body: VBoxContainer
 var _acad_banner_card: PanelContainer
 var _acad_icon_lbl: Label
@@ -212,6 +214,7 @@ var _chars_grid: GridContainer
 
 
 func _ready() -> void:
+	get_tree().set_quit_on_go_back(false)
 	_setup_theme()
 	_compute_safe_area()
 	_build_home_screen()
@@ -264,33 +267,47 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if _onboarding_ui != null and _onboarding_ui.visible:
-			if _onboarding_ui.can_cancel():
-				_onboarding_ui.visible = false
-				_on_onboarding_cancelled()
-				SoundFX.play_ui_click()
-			else:
-				get_tree().quit()
-		elif _extra_modals != null and _extra_modals.is_any_open():
-			_extra_modals.close_all()
-			SoundFX.play_ui_click()
-		elif _modal_win != null and _modal_win.visible:
-			_modal_win.visible = false
-			_show_screen("home")
-			SoundFX.play_ui_click()
-		elif _modal_chars != null and _modal_chars.visible:
-			_modal_chars.visible = false
-			SoundFX.play_ui_click()
-		elif _game_screen != null and _game_screen.visible:
-			is_blitz = false
-			_show_screen("home")
-			SoundFX.play_ui_click()
-		elif _home_page == "academy":
-			_home_page = "hub"
-			_render_home()
-			SoundFX.play_ui_click()
-		else:
+		_handle_back_navigation()
+
+
+func _handle_back_navigation() -> void:
+	var now_ms: int = Time.get_ticks_msec()
+	if _last_back_ticks_ms > 0 and now_ms - _last_back_ticks_ms < 160:
+		return
+	_last_back_ticks_ms = now_ms
+	if _onboarding_ui != null and _onboarding_ui.visible:
+		if not _onboarding_ui.handle_back_pressed():
 			get_tree().quit()
+	elif _extra_modals != null and _extra_modals.is_any_open():
+		_extra_modals.close_all()
+		SoundFX.play_ui_click()
+	elif _modal_win != null and _modal_win.visible:
+		_modal_win.visible = false
+		_show_screen("home")
+		SoundFX.play_ui_click()
+	elif _modal_chars != null and _modal_chars.visible:
+		_modal_chars.visible = false
+		SoundFX.play_ui_click()
+	elif _game_screen != null and _game_screen.visible:
+		is_blitz = false
+		_show_screen("home")
+		SoundFX.play_ui_click()
+	elif _home_page == "academy":
+		_home_page = "hub"
+		_render_home()
+		_animate_home_transition(_hub_view)
+		SoundFX.play_ui_click()
+	else:
+		get_tree().quit()
+
+
+func _make_scroll_children_pass(node: Node) -> void:
+	for ch in node.get_children():
+		if ch is Control:
+			var ctrl := ch as Control
+			if ctrl.mouse_filter == Control.MOUSE_FILTER_STOP:
+				ctrl.mouse_filter = Control.MOUSE_FILTER_PASS
+		_make_scroll_children_pass(ch)
 
 
 func _process(delta: float) -> void:
@@ -658,10 +675,16 @@ func _build_home_screen() -> void:
 
 	# ==================== PAGE 2: SELECTED ACADEMY SUB-SCREEN ====================
 	_academy_scroll = ScrollContainer.new()
+	_academy_scroll.scroll_deadzone = 8
 	_academy_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_academy_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_academy_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_academy_scroll.visible = false
+	_academy_scroll.gui_input.connect(func(ev: InputEvent):
+		if (ev is InputEventScreenTouch and ev.pressed) or (ev is InputEventMouseButton and ev.pressed):
+			if _scroll_tw != null and _scroll_tw.is_valid():
+				_scroll_tw.kill()
+	)
 	root_vbox.add_child(_academy_scroll)
 
 	var acad_pad := MarginContainer.new()
@@ -925,6 +948,7 @@ func _build_home_screen() -> void:
 	_worlds_vbox = VBoxContainer.new()
 	_worlds_vbox.add_theme_constant_override("separation", 10)
 	_academy_body.add_child(_worlds_vbox)
+	_make_scroll_children_pass(_academy_scroll)
 
 	# Bottom navigation buttons (raised clean white pill dock)
 	var nav_dock := PanelContainer.new()
@@ -1545,6 +1569,7 @@ func _populate_world_cards_into(target_box: VBoxContainer, worlds: Array, subj: 
 			cv.add_child(pills)
 		card.add_child(cv)
 		target_box.add_child(card)
+	_make_scroll_children_pass(target_box)
 
 
 # ==================== GAME SCREEN ====================
@@ -3402,6 +3427,17 @@ func _set_school_tier(tier_id: String) -> void:
 	SaveManager.selected_tier = tier_id
 	SaveManager.save_data_deferred()
 	_render_home()
+	call_deferred("_reveal_tier_worlds")
+
+
+func _reveal_tier_worlds() -> void:
+	if _academy_scroll == null or not _academy_scroll.visible:
+		return
+	if _academy_scroll.scroll_vertical < 150:
+		if _scroll_tw != null and _scroll_tw.is_valid():
+			_scroll_tw.kill()
+		_scroll_tw = create_tween()
+		_scroll_tw.tween_property(_academy_scroll, "scroll_vertical", 175, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func _on_toggle_sound() -> void:
@@ -3748,6 +3784,7 @@ func _build_chars_modal() -> void:
 	vb.add_child(desc)
 
 	var chars_scroll := ScrollContainer.new()
+	chars_scroll.scroll_deadzone = 8
 	chars_scroll.custom_minimum_size = Vector2(436, 560)
 	chars_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	vb.add_child(chars_scroll)
@@ -3789,6 +3826,7 @@ func _open_chars_modal() -> void:
 				_open_chars_modal()
 			)
 		_chars_grid.add_child(btn)
+	_make_scroll_children_pass(_chars_grid)
 	_modal_chars.visible = true
 	_modal_chars.modulate = Color(1, 1, 1, 0)
 	var tw := create_tween()
