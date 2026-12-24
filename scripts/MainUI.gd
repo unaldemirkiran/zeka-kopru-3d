@@ -106,6 +106,9 @@ var _app_theme: Theme
 # Screens & Key Controls
 var _safe_pad_top: int = 0
 var _safe_pad_bottom: int = 0
+var _safe_pad_left: int = 14
+var _safe_pad_right: int = 14
+var _is_landscape: bool = false
 var _home_margin: MarginContainer
 var _game_hud_sb: StyleBoxFlat
 var _game_dock_sb: StyleBoxFlat
@@ -119,11 +122,18 @@ var _home_profile_btn: Button
 var _home_stars_pill: PanelContainer
 var _home_stars_lbl: Label
 var _home_coins_btn: Button
+var _home_rotate_btn: Button
 var _home_bgm_btn: Button
 var _home_voice_btn: Button
 var _home_sound_btn: Button
 
-var _hub_view: VBoxContainer
+var _hub_view: BoxContainer
+var _hub_hero_frame: PanelContainer
+var _hub_right_vbox: VBoxContainer
+var _game_body_box: BoxContainer
+var _game_play_panel: VBoxContainer
+var _game_dock_panel: PanelContainer
+var _rotate_game_btn: Button
 var _hero_vp: SubViewport
 var _home_hero_3d: HomeHero3D
 var _hero_speech_pill: PanelContainer
@@ -237,6 +247,8 @@ func _ready() -> void:
 	_build_game_screen()
 	_build_win_modal()
 	_build_chars_modal()
+	get_viewport().size_changed.connect(_on_viewport_resized)
+	_apply_orientation_layout()
 	_extra_modals = ExtraModals.new()
 	_extra_modals.setup(_font_bold)
 	add_child(_extra_modals)
@@ -413,20 +425,29 @@ func _setup_theme() -> void:
 func _compute_safe_area() -> void:
 	_safe_pad_top = 12
 	_safe_pad_bottom = 16
+	_safe_pad_left = 14
+	_safe_pad_right = 14
 	if OS.has_feature("android") or OS.has_feature("ios"):
 		var win_size: Vector2i = DisplayServer.window_get_size()
 		var screen_size: Vector2i = DisplayServer.screen_get_size()
 		var safe: Rect2i = DisplayServer.get_display_safe_area()
 		var usable: Rect2i = DisplayServer.screen_get_usable_rect()
-		var vp_h: float = get_viewport_rect().size.y
-		if vp_h <= 0.0:
-			vp_h = 960.0
+		var vp_sz: Vector2 = get_viewport_rect().size
+		var vp_w: float = vp_sz.x if vp_sz.x > 0.0 else 540.0
+		var vp_h: float = vp_sz.y if vp_sz.y > 0.0 else 960.0
+		var land: bool = (win_size.x > win_size.y)
+		if win_size.x > 0 and safe.size.x > 0:
+			var scale_x: float = vp_w / float(win_size.x)
+			var l_px: int = safe.position.x
+			var r_px: int = win_size.x - (safe.position.x + safe.size.x)
+			_safe_pad_left = maxi(14, int(float(l_px) * scale_x) + 8)
+			_safe_pad_right = maxi(14, int(float(r_px) * scale_x) + 8)
 		if win_size.y > 0:
 			var scale_y: float = vp_h / float(win_size.y)
 			var top_safe_px: int = safe.position.y if safe.size.y > 0 else 0
 			var top_usable_px: int = usable.position.y if usable.size.y > 0 else 0
 			var top_px: int = maxi(top_safe_px, top_usable_px)
-			_safe_pad_top = maxi(18, int(float(top_px) * scale_y) + 8)
+			_safe_pad_top = maxi(14 if land else 18, int(float(top_px) * scale_y) + 6)
 
 			var bot_safe_px: int = (win_size.y - (safe.position.y + safe.size.y)) if safe.size.y > 0 else 0
 			var bot_usable_px: int = 0
@@ -435,14 +456,88 @@ func _compute_safe_area() -> void:
 			var bot_px: int = maxi(bot_safe_px, bot_usable_px)
 
 			if bot_px > 0:
-				# Real inset reported: clear system bar completely + comfortable 24px thumb cushion
-				_safe_pad_bottom = maxi(32, int(float(bot_px) * scale_y) + 24)
+				_safe_pad_bottom = maxi(20 if land else 32, int(float(bot_px) * scale_y) + (14 if land else 24))
+			elif land:
+				_safe_pad_bottom = 18
 			elif screen_size.y > 0 and win_size.y >= screen_size.y - 4:
-				# Edge-to-edge without reported bottom inset: reserve ~58dp for 3-button nav bar
 				_safe_pad_bottom = 82
 			else:
-				# OS already shrunk app window above nav bar: add generous extra thumb buffer
 				_safe_pad_bottom = 32
+
+
+func _on_viewport_resized() -> void:
+	_compute_safe_area()
+	_apply_orientation_layout()
+
+
+func _apply_orientation_layout() -> void:
+	var vp_sz: Vector2 = get_viewport_rect().size
+	var land: bool = (vp_sz.x > vp_sz.y and vp_sz.x > 0.0)
+	_is_landscape = land
+
+	if _home_rotate_btn != null:
+		_home_rotate_btn.visible = false
+	if _rotate_game_btn != null:
+		_rotate_game_btn.visible = false
+	if _home_margin != null:
+		var side_pad: int = 16
+		_home_margin.add_theme_constant_override("margin_left", maxi(side_pad, _safe_pad_left))
+		_home_margin.add_theme_constant_override("margin_right", maxi(side_pad, _safe_pad_right))
+		_home_margin.add_theme_constant_override("margin_top", _safe_pad_top)
+		_home_margin.add_theme_constant_override("margin_bottom", _safe_pad_bottom)
+	if _home_top_sky != null:
+		_home_top_sky.offset_bottom = 120
+	if _hub_view != null:
+		_hub_view.vertical = false
+	if _hub_hero_frame != null:
+		_hub_hero_frame.custom_minimum_size = Vector2(260, 0)
+		_hub_hero_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_hub_hero_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_hub_hero_frame.size_flags_stretch_ratio = 0.80
+	if _hub_right_vbox != null:
+		_hub_right_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_hub_right_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_hub_right_vbox.size_flags_stretch_ratio = 1.20
+	if _game_body_box != null:
+		_game_body_box.vertical = false
+	if _stage_holder != null:
+		_stage_holder.custom_minimum_size = Vector2(0, 0)
+		_stage_holder.size_flags_stretch_ratio = 1.15
+	if _game_play_panel != null:
+		_game_play_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_game_play_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_game_play_panel.size_flags_stretch_ratio = 0.85
+	if _game_dock_panel != null:
+		_game_dock_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	if _game_hud_sb != null:
+		_game_hud_sb.content_margin_top = _safe_pad_top
+		_game_hud_sb.content_margin_left = maxi(10, _safe_pad_left)
+		_game_hud_sb.content_margin_right = maxi(10, _safe_pad_right)
+	if _game_dock_sb != null:
+		_game_dock_sb.content_margin_bottom = _safe_pad_bottom + (6 if land else 10)
+		_game_dock_sb.content_margin_right = maxi(8, _safe_pad_right)
+	if _toast_panel != null:
+		_toast_panel.offset_top = _safe_pad_top + 50
+		_toast_panel.offset_left = maxi(18, _safe_pad_left + (180 if _is_landscape else 18))
+		_toast_panel.offset_right = -maxi(18, _safe_pad_right + (180 if _is_landscape else 18))
+	if _onboarding_ui != null:
+		_onboarding_ui.set_safe_margins(_safe_pad_top, _safe_pad_bottom)
+	if _bridge_world != null:
+		_bridge_world.update_camera_for_viewport()
+
+
+func _on_toggle_orientation() -> void:
+	SoundFX.play_ui_click()
+	if not OS.has_feature("android") and not OS.has_feature("ios"):
+		# Desktop preview: toggle window size between portrait & landscape
+		var cur: Vector2i = DisplayServer.window_get_size()
+		DisplayServer.window_set_size(Vector2i(cur.y, cur.x))
+		return
+	var cur_ori: int = DisplayServer.screen_get_orientation()
+	if cur_ori == DisplayServer.SCREEN_LANDSCAPE or cur_ori == DisplayServer.SCREEN_REVERSE_LANDSCAPE or _is_landscape:
+		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_PORTRAIT)
+	else:
+		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_LANDSCAPE)
 
 
 func _on_safe_area_changed() -> void:
@@ -460,6 +555,8 @@ func _on_safe_area_changed() -> void:
 		_game_dock_sb.content_margin_bottom = _safe_pad_bottom + 10
 	if _toast_panel != null:
 		_toast_panel.offset_top = _safe_pad_top + 50
+		_toast_panel.offset_left = maxi(18, _safe_pad_left + (180 if _is_landscape else 18))
+		_toast_panel.offset_right = -maxi(18, _safe_pad_right + (180 if _is_landscape else 18))
 	if _onboarding_ui != null:
 		_onboarding_ui.set_safe_margins(_safe_pad_top, _safe_pad_bottom)
 
@@ -595,6 +692,12 @@ func _build_home_screen() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(spacer)
 
+	_home_rotate_btn = _make_3d_button("↻", Color.WHITE, Color("#CBD5E1"), Color("#1B3B6F"), 15, 11, 36)
+	_home_rotate_btn.custom_minimum_size = Vector2(36, 36)
+	_home_rotate_btn.visible = false
+	_home_rotate_btn.pressed.connect(_on_toggle_orientation)
+	header.add_child(_home_rotate_btn)
+
 	_home_bgm_btn = _make_3d_button("🎵", Color.WHITE, Color("#CBD5E1"), Color("#1B3B6F"), 15, 11, 36)
 	_home_bgm_btn.custom_minimum_size = Vector2(38, 36)
 	_home_bgm_btn.pressed.connect(_on_toggle_bgm)
@@ -611,14 +714,17 @@ func _build_home_screen() -> void:
 	header.add_child(_home_sound_btn)
 
 	# ==================== PAGE 1: CLEAN MAIN HUB ====================
-	_hub_view = VBoxContainer.new()
+	_hub_view = BoxContainer.new()
+	_hub_view.vertical = false
 	_hub_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_hub_view.add_theme_constant_override("separation", 12)
 	root_vbox.add_child(_hub_view)
 
 	# Live Animated 3D Hero Showcase Card (Interactive — tap to make hero jump & cheer!)
 	var hero_frame := PanelContainer.new()
+	_hub_hero_frame = hero_frame
 	hero_frame.custom_minimum_size = Vector2(0, 232)
+	hero_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hero_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	hero_frame.size_flags_stretch_ratio = 0.85
 	var hsb := _style_box(Color("#12B886"), 24, Color("#087F5B"), 5, 2, 0.16)
@@ -685,22 +791,28 @@ func _build_home_screen() -> void:
 	speech_pill.add_child(_hero_speech_lbl)
 	hero_stage.add_child(speech_pill)
 
+	_hub_right_vbox = VBoxContainer.new()
+	_hub_right_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hub_right_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_hub_right_vbox.size_flags_stretch_ratio = 1.15
+	_hub_right_vbox.add_theme_constant_override("separation", 10)
+	_hub_view.add_child(_hub_right_vbox)
+
 	# Prompt Header for the 4 Big Academy Cards
 	var pick_lbl := Label.new()
 	pick_lbl.text = "Bir Oyun Alanı Seç 👇"
 	pick_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pick_lbl.add_theme_font_size_override("font_size", 18)
 	pick_lbl.add_theme_color_override("font_color", Color("#1F2D3D"))
-	_hub_view.add_child(pick_lbl)
+	_hub_right_vbox.add_child(pick_lbl)
 
 	# 2x2 Big Joyful Colorful Academy Cards
 	_academy_grid = GridContainer.new()
 	_academy_grid.columns = 2
 	_academy_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_academy_grid.size_flags_stretch_ratio = 1.15
 	_academy_grid.add_theme_constant_override("h_separation", 10)
 	_academy_grid.add_theme_constant_override("v_separation", 10)
-	_hub_view.add_child(_academy_grid)
+	_hub_right_vbox.add_child(_academy_grid)
 
 	# ==================== PAGE 2: SELECTED ACADEMY SUB-SCREEN ====================
 	_academy_scroll = ScrollContainer.new()
@@ -1171,6 +1283,7 @@ func _open_academy_page(subj_id: String) -> void:
 
 func _render_home() -> void:
 	_sync_audio_buttons()
+	_apply_orientation_layout()
 	var subj: String = SaveManager.selected_subject
 	if not (subj in ["logic", "math", "word", "preschool"]):
 		subj = "logic"
@@ -1238,7 +1351,7 @@ func _render_home() -> void:
 				var btn := Button.new()
 				btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
-				btn.custom_minimum_size = Vector2(0, 146)
+				btn.custom_minimum_size = Vector2(0, 108)
 				btn.focus_mode = Control.FOCUS_NONE
 				btn.add_theme_stylebox_override("normal", _style_box(col, 22, dk, 6, 0, 0.14))
 				btn.add_theme_stylebox_override("hover", _style_box(col.lightened(0.06), 22, dk, 6, 0, 0.14))
@@ -1487,23 +1600,25 @@ func _render_tier_tabs(accent: Color) -> void:
 func _show_cached_world_cards(subj: String, tier_key: String, worlds: Array) -> void:
 	var cache_key: String = "%s:%s" % [subj, tier_key]
 	for k in _world_group_cache.keys():
-		var gb: VBoxContainer = _world_group_cache[k]
+		var gb: Control = _world_group_cache[k]
 		gb.visible = (k == cache_key)
 	if _world_group_cache.has(cache_key):
 		if int(_cached_stars_version.get(cache_key, -1)) != _stars_revision:
 			_populate_world_cards_into(_world_group_cache[cache_key], worlds, subj)
 			_cached_stars_version[cache_key] = _stars_revision
 		return
-	var group_box := VBoxContainer.new()
+	var group_box := GridContainer.new()
+	group_box.columns = 2
 	group_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	group_box.add_theme_constant_override("separation", 10)
+	group_box.add_theme_constant_override("h_separation", 10)
+	group_box.add_theme_constant_override("v_separation", 10)
 	_worlds_vbox.add_child(group_box)
 	_world_group_cache[cache_key] = group_box
 	_populate_world_cards_into(group_box, worlds, subj)
 	_cached_stars_version[cache_key] = _stars_revision
 
 
-func _populate_world_cards_into(target_box: VBoxContainer, worlds: Array, subj: String) -> void:
+func _populate_world_cards_into(target_box: Container, worlds: Array, subj: String) -> void:
 	for old_c in target_box.get_children():
 		old_c.queue_free()
 	for world in worlds:
@@ -1515,6 +1630,7 @@ func _populate_world_cards_into(target_box: VBoxContainer, worlds: Array, subj: 
 			w_stars += SaveManager.get_level_stars(int(lv_s["id"]))
 
 		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.add_theme_stylebox_override("panel", _style_box(theme_d["card_color"], 20, theme_d["card_dark"], 5, 0, 0.12))
 		var cv := VBoxContainer.new()
 		cv.add_theme_constant_override("separation", 9)
@@ -1741,19 +1857,33 @@ func _build_game_screen() -> void:
 	_speak_hud_btn.pressed.connect(_on_speak_current_question)
 	hud.add_child(_speak_hud_btn)
 
+	_rotate_game_btn = _make_3d_button("↻", Color("#EDF2F7"), Color("#CBD5E1"), Color("#1F2D3D"), 15, 10, 40)
+	_rotate_game_btn.custom_minimum_size = Vector2(40, 40)
+	_rotate_game_btn.visible = false
+	_rotate_game_btn.pressed.connect(_on_toggle_orientation)
+	hud.add_child(_rotate_game_btn)
+
 	_game_sound_btn = _make_3d_button("SES", Color("#EDF2F7"), Color("#CBD5E1"), Color("#1F2D3D"), 11, 10, 40)
 	_game_sound_btn.custom_minimum_size = Vector2(42, 40)
 	_game_sound_btn.pressed.connect(_on_toggle_sound)
 	hud.add_child(_game_sound_btn)
 
+	# BODY: Vertical in Portrait (3D Stage on top, Dock below) / Horizontal in Landscape (3D Left, Dock Right!)
+	_game_body_box = BoxContainer.new()
+	_game_body_box.vertical = false
+	_game_body_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_game_body_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_game_body_box.add_theme_constant_override("separation", 0)
+	root_vbox.add_child(_game_body_box)
+
 	# 3D STAGE
 	_stage_holder = Control.new()
-	_stage_holder.custom_minimum_size = Vector2(0, 260)
+	_stage_holder.custom_minimum_size = Vector2(0, 0)
 	_stage_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_stage_holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_stage_holder.size_flags_stretch_ratio = 1.38
+	_stage_holder.size_flags_stretch_ratio = 1.15
 	_stage_holder.clip_contents = true
-	root_vbox.add_child(_stage_holder)
+	_game_body_box.add_child(_stage_holder)
 
 	_subvp_container = SubViewportContainer.new()
 	_subvp_container.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1850,10 +1980,16 @@ func _build_game_screen() -> void:
 	_banner_panel.add_child(b_hbox)
 	_stage_holder.add_child(_banner_panel)
 
+	# Play Panel (Action Bar + Input Dock)
+	_game_play_panel = VBoxContainer.new()
+	_game_play_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_game_play_panel.add_theme_constant_override("separation", 0)
+	_game_body_box.add_child(_game_play_panel)
+
 	# Action bar
 	var act_panel := PanelContainer.new()
 	act_panel.add_theme_stylebox_override("panel", _style_box(Color("#EDF3F8"), 0, Color("#D1DFEC"), 2))
-	root_vbox.add_child(act_panel)
+	_game_play_panel.add_child(act_panel)
 
 	var act_hbox := HBoxContainer.new()
 	act_hbox.add_theme_constant_override("separation", 8)
@@ -1876,13 +2012,14 @@ func _build_game_screen() -> void:
 
 	# Bottom Input Dock
 	var dock := PanelContainer.new()
+	_game_dock_panel = dock
 	_game_dock_sb = _style_box(Color("#E3EEF5"), 0)
 	_game_dock_sb.content_margin_left = 8
 	_game_dock_sb.content_margin_right = 8
 	_game_dock_sb.content_margin_top = 8
 	_game_dock_sb.content_margin_bottom = _safe_pad_bottom + 10
 	dock.add_theme_stylebox_override("panel", _game_dock_sb)
-	root_vbox.add_child(dock)
+	_game_play_panel.add_child(dock)
 
 	var dock_stack := VBoxContainer.new()
 	dock.add_child(dock_stack)
@@ -2118,7 +2255,7 @@ func _reset_session_vars() -> void:
 	is_busy = false
 	_drag_active = false
 	_last_wrong_choice_idx = -1
-	_stage_holder.size_flags_stretch_ratio = 1.05 if active_subject == "logic" else 1.38
+	_stage_holder.size_flags_stretch_ratio = 1.15
 	_bridge_world.set_theme(current_world["theme"])
 	_bridge_world.set_character(SaveManager.selected_char)
 	_sync_world_cosmetics()
@@ -2185,7 +2322,7 @@ func _setup_logic_bridge() -> void:
 	_bridge_world.set_slot_letters(slot_letters, -1, false)
 
 	var is_spatial: bool = (str(current_logic_puzzle.get("visual_type", "")) == "spatial_cubes")
-	_stage_holder.size_flags_stretch_ratio = 1.48 if is_spatial else 1.05
+	_stage_holder.size_flags_stretch_ratio = 1.25 if is_spatial else 1.15
 	if is_spatial:
 		_bridge_world.show_spatial_cubes(
 			current_logic_puzzle.get("spatial_voxels", []),
@@ -3743,7 +3880,7 @@ func _build_win_modal() -> void:
 	var card := PanelContainer.new()
 	_win_card = card
 	card.resized.connect(func(): card.pivot_offset = card.size * 0.5)
-	card.custom_minimum_size = Vector2(440, 0)
+	card.custom_minimum_size = Vector2(520, 0)
 	card.add_theme_stylebox_override("panel", _style_box(Color.WHITE, 26, Color("#DCE6F0"), 4, 0, 0.25))
 	center.add_child(card)
 
@@ -3981,7 +4118,7 @@ func _build_chars_modal() -> void:
 	_modal_chars.add_child(center)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(460, 0)
+	card.custom_minimum_size = Vector2(760, 440)
 	card.add_theme_stylebox_override("panel", _style_box(Color.WHITE, 26, Color("#DCE6F0"), 4, 0, 0.25))
 	center.add_child(card)
 
@@ -4011,12 +4148,12 @@ func _build_chars_modal() -> void:
 
 	var chars_scroll := ScrollContainer.new()
 	chars_scroll.scroll_deadzone = 8
-	chars_scroll.custom_minimum_size = Vector2(436, 560)
+	chars_scroll.custom_minimum_size = Vector2(720, 340)
 	chars_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	vb.add_child(chars_scroll)
 
 	_chars_grid = GridContainer.new()
-	_chars_grid.columns = 2
+	_chars_grid.columns = 4
 	_chars_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_chars_grid.add_theme_constant_override("h_separation", 10)
 	_chars_grid.add_theme_constant_override("v_separation", 10)

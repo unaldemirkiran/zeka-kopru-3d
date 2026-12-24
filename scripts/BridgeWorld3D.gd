@@ -81,8 +81,9 @@ var _hero_wing_l: Node3D
 var _hero_wing_r: Node3D
 var _hero_arm_l: Node3D
 var _hero_arm_r: Node3D
-var _hero_eye_l: MeshInstance3D
-var _hero_eye_r: MeshInstance3D
+var _hero_eye_l: Node3D
+var _hero_eye_r: Node3D
+var _hero_head_y: float = 1.44
 var _hero_accessory_root: Node3D
 var _hero_halo: Node3D
 var _hero_cape: Node3D
@@ -527,6 +528,15 @@ func hide_spatial_cubes(with_burst: bool = false) -> void:
 	_diorama_root.visible = true
 	var cam_z: float = 8.1 + float(max(0, gap_count - 2)) * 1.12
 	var cam_y: float = 3.0 + float(max(0, gap_count - 2)) * 0.24
+	if _camera != null:
+		var vps: Vector2 = _camera.get_viewport().get_visible_rect().size
+		var asp: float = (vps.x / vps.y) if vps.y > 0.0 else 0.6
+		if asp > 1.0:
+			_camera.keep_aspect = Camera3D.KEEP_HEIGHT
+			cam_z *= clampf(1.22 - (asp - 1.0) * 0.18, 0.96, 1.22)
+			cam_y *= 0.96
+		else:
+			_camera.keep_aspect = Camera3D.KEEP_WIDTH
 	_cam_target_pos = Vector3(0.0, cam_y, cam_z)
 	_cam_look_at = Vector3(0.0, 0.22, 0.0)
 
@@ -654,6 +664,15 @@ func setup_bridge(new_gap_count: int, final_bridge: bool, new_locked_slots: Dict
 	_diorama_root.visible = true
 	var cam_z: float = 8.1 + float(max(0, gap_count - 2)) * 1.12
 	var cam_y: float = 3.0 + float(max(0, gap_count - 2)) * 0.24
+	if _camera != null:
+		var vps: Vector2 = _camera.get_viewport().get_visible_rect().size
+		var asp: float = (vps.x / vps.y) if vps.y > 0.0 else 0.6
+		if asp > 1.0:
+			_camera.keep_aspect = Camera3D.KEEP_HEIGHT
+			cam_z *= clampf(1.22 - (asp - 1.0) * 0.18, 0.96, 1.22)
+			cam_y *= 0.96
+		else:
+			_camera.keep_aspect = Camera3D.KEEP_WIDTH
 	_cam_target_pos = Vector3(0.0, cam_y, cam_z)
 	_cam_look_at = Vector3(0.0, 0.22, 0.0)
 
@@ -666,6 +685,26 @@ func setup_bridge(new_gap_count: int, final_bridge: bool, new_locked_slots: Dict
 		_hero_root.position = _left_hero_pos
 		_hero_root.rotation_degrees = Vector3(0.0, 72.0, 0.0)
 		_hero_q_bubble.visible = false
+
+
+func update_camera_for_viewport() -> void:
+	if _camera == null:
+		return
+	var vps: Vector2 = _camera.get_viewport().get_visible_rect().size
+	var asp: float = (vps.x / vps.y) if vps.y > 0.0 else 0.6
+	if _spatial_active:
+		_camera.keep_aspect = Camera3D.KEEP_HEIGHT if asp > 1.0 else Camera3D.KEEP_WIDTH
+		return
+	var cam_z: float = 8.1 + float(max(0, gap_count - 2)) * 1.12
+	var cam_y: float = 3.0 + float(max(0, gap_count - 2)) * 0.24
+	if asp > 1.0:
+		_camera.keep_aspect = Camera3D.KEEP_HEIGHT
+		cam_z *= clampf(1.22 - (asp - 1.0) * 0.18, 0.96, 1.22)
+		cam_y *= 0.96
+	else:
+		_camera.keep_aspect = Camera3D.KEEP_WIDTH
+	_cam_target_pos = Vector3(0.0, cam_y, cam_z)
+	_cam_look_at = Vector3(0.0, 0.22, 0.0)
 
 
 func set_slot_letters(new_slot_letters: Array[String], changed_idx: int = -1, added: bool = false) -> void:
@@ -1356,17 +1395,18 @@ func _rebuild_hero() -> void:
 	_hero_root.rotation_degrees = Vector3(0.0, 72.0, 0.0)
 	_diorama_root.add_child(_hero_root)
 
-	match character_id:
-		"panda": _build_panda(_hero_root)
-		"bunny": _build_bunny(_hero_root)
-		"owl": _build_owl(_hero_root)
-		"penguin": _build_penguin(_hero_root)
-		"cat": _build_cat(_hero_root)
-		"robot": _build_robot(_hero_root)
-		"dragon": _build_dragon(_hero_root)
-		_: _build_fox(_hero_root)
+	var rig: Dictionary = CharacterModels3D.build_character(_hero_root, character_id)
+	_hero_tail = rig["tail"]
+	_hero_ear_l = rig["ear_l"]
+	_hero_ear_r = rig["ear_r"]
+	_hero_wing_l = rig["wing_l"]
+	_hero_wing_r = rig["wing_r"]
+	_hero_arm_l = rig["arm_l"]
+	_hero_arm_r = rig["arm_r"]
+	_hero_eye_l = rig["eye_l"]
+	_hero_eye_r = rig["eye_r"]
+	_hero_head_y = float(rig["head_y"])
 
-	_add_hero_charm(_hero_root, character_id)
 	_hero_q_bubble = Node3D.new()
 	_hero_q_bubble.position = Vector3(0.0, 2.05, 0.0)
 	var ql := Label3D.new()
@@ -1386,13 +1426,7 @@ func _rebuild_hero() -> void:
 
 
 func _get_hero_head_y() -> float:
-	match character_id:
-		"owl": return 1.26
-		"penguin": return 1.18
-		"robot": return 1.44
-		"dragon": return 1.48
-		"panda": return 1.50
-		_: return 1.44
+	return _hero_head_y
 
 
 func _rebuild_hero_accessory() -> void:
@@ -1964,7 +1998,7 @@ func _update_hero_anim(dt: float) -> void:
 
 	var blink: bool = fmod(_time, 3.8) > 3.65
 	if _hero_eye_l != null and _hero_eye_r != null:
-		var sy: float = 0.015 if blink else (0.045 if character_id == "panda" else 0.075)
+		var sy: float = 0.14 if blink else 1.0
 		_hero_eye_l.scale.y = sy
 		_hero_eye_r.scale.y = sy
 

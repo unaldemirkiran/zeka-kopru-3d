@@ -134,7 +134,7 @@ func _build_shop_modal() -> void:
 	_modal_shop.add_child(center)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(468, 630)
+	card.custom_minimum_size = Vector2(760, 440)
 	card.add_theme_stylebox_override("panel", _style_box(Color.WHITE, 26, Color("#DCE6F0"), 4, 0, 0.25))
 	center.add_child(card)
 
@@ -200,7 +200,7 @@ func _build_shop_modal() -> void:
 	vb.add_child(sc)
 
 	_shop_grid = GridContainer.new()
-	_shop_grid.columns = 2
+	_shop_grid.columns = 3
 	_shop_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_shop_grid.add_theme_constant_override("h_separation", 10)
 	_shop_grid.add_theme_constant_override("v_separation", 10)
@@ -322,7 +322,7 @@ func _build_ach_modal() -> void:
 	_modal_ach.add_child(center)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(468, 620)
+	card.custom_minimum_size = Vector2(720, 440)
 	card.add_theme_stylebox_override("panel", _style_box(Color.WHITE, 26, Color("#DCE6F0"), 4, 0, 0.25))
 	center.add_child(card)
 
@@ -453,7 +453,7 @@ func _build_profile_modal() -> void:
 	_modal_profile.add_child(center)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(468, 640)
+	card.custom_minimum_size = Vector2(760, 440)
 	card.add_theme_stylebox_override("panel", _style_box(Color.WHITE, 26, Color("#DCE6F0"), 4, 0, 0.25))
 	center.add_child(card)
 
@@ -615,7 +615,7 @@ func _render_skills_tab() -> void:
 
 	# 4 Academy Summary Cards
 	var stats_grid := GridContainer.new()
-	stats_grid.columns = 2
+	stats_grid.columns = 4
 	stats_grid.add_theme_constant_override("h_separation", 8)
 	stats_grid.add_theme_constant_override("v_separation", 8)
 	for st_item in [

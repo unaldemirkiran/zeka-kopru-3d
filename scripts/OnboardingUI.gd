@@ -185,20 +185,20 @@ func _build_shell(safe_top: int, safe_bottom: int) -> void:
 
 	var top_sky := ColorRect.new()
 	top_sky.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_sky.offset_bottom = 220
+	top_sky.offset_bottom = 110
 	top_sky.color = Color("#12B886")
 	add_child(top_sky)
 
 	_margin = MarginContainer.new()
 	_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_margin.add_theme_constant_override("margin_left", 16)
-	_margin.add_theme_constant_override("margin_right", 16)
+	_margin.add_theme_constant_override("margin_left", 72)
+	_margin.add_theme_constant_override("margin_right", 72)
 	_margin.add_theme_constant_override("margin_top", safe_top)
 	_margin.add_theme_constant_override("margin_bottom", safe_bottom)
 	add_child(_margin)
 
 	var root_vb := VBoxContainer.new()
-	root_vb.add_theme_constant_override("separation", 12)
+	root_vb.add_theme_constant_override("separation", 8)
 	_margin.add_child(root_vb)
 
 	# Top bar: Step pills + optional close
@@ -254,16 +254,16 @@ func _build_shell(safe_top: int, safe_bottom: int) -> void:
 	# Header Card inside bright white frame
 	var card := PanelContainer.new()
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var csb := _style_box(Color.WHITE, 24, Color("#D7E3EE"), 5, 1, 0.14)
+	var csb := _style_box(Color.WHITE, 20, Color("#D7E3EE"), 4, 1, 0.14)
 	csb.content_margin_left = 14
 	csb.content_margin_right = 14
-	csb.content_margin_top = 14
-	csb.content_margin_bottom = 12
+	csb.content_margin_top = 10
+	csb.content_margin_bottom = 8
 	card.add_theme_stylebox_override("panel", csb)
 	root_vb.add_child(card)
 
 	var card_vb := VBoxContainer.new()
-	card_vb.add_theme_constant_override("separation", 10)
+	card_vb.add_theme_constant_override("separation", 6)
 	card.add_child(card_vb)
 
 	_title_lbl = Label.new()
@@ -386,6 +386,11 @@ func _render_step() -> void:
 
 	_scroll.scroll_vertical = 0
 	_back_btn.visible = (_step > 0)
+	_back_btn.custom_minimum_size = Vector2(118, 52)
+	_next_btn.custom_minimum_size = Vector2(0, 52)
+	var nav_parent := _back_btn.get_parent() as Container
+	if nav_parent != null:
+		nav_parent.call_deferred("queue_sort")
 
 	if _step == 0:
 		_title_lbl.text = "👋 Merhaba! Seni Tanıyalım"
@@ -419,7 +424,7 @@ func _build_step1_identity() -> void:
 	_name_edit.placeholder_text = "Örn: Elif, Mert, Zeynep..."
 	_name_edit.text = _draft_name
 	_name_edit.max_length = 16
-	_name_edit.custom_minimum_size = Vector2(0, 48)
+	_name_edit.custom_minimum_size = Vector2(0, 40)
 	if _font_bold != null:
 		_name_edit.add_theme_font_override("font", _font_bold)
 	_name_edit.add_theme_font_size_override("font_size", 16)
@@ -437,15 +442,15 @@ func _build_step1_identity() -> void:
 	_content_vbox.add_child(tr_lbl)
 
 	var tr_grid := GridContainer.new()
-	tr_grid.columns = 2
+	tr_grid.columns = 4
 	tr_grid.add_theme_constant_override("h_separation", 8)
-	tr_grid.add_theme_constant_override("v_separation", 8)
+	tr_grid.add_theme_constant_override("v_separation", 6)
 	for tc in TIER_CHOICES:
 		var tid: String = str(tc["id"])
 		var sel: bool = (_draft_tier == tid)
 		var col: Color = Color(str(tc["color"]))
 		var dk: Color = Color(str(tc["dark"]))
-		var btn := _make_btn("", col if sel else Color("#F8FAFC"), dk if sel else Color("#DCE6F0"), Color.WHITE if sel else Color("#1F2D3D"), 14, 16, 68)
+		var btn := _make_btn("", col if sel else Color("#F8FAFC"), dk if sel else Color("#DCE6F0"), Color.WHITE if sel else Color("#1F2D3D"), 13, 14, 52)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.pressed.connect(func():
 			SoundFX.play_ui_click()
@@ -480,13 +485,13 @@ func _build_step1_identity() -> void:
 	_content_vbox.add_child(ch_lbl)
 
 	var ch_grid := GridContainer.new()
-	ch_grid.columns = 3
-	ch_grid.add_theme_constant_override("h_separation", 8)
-	ch_grid.add_theme_constant_override("v_separation", 8)
+	ch_grid.columns = 6
+	ch_grid.add_theme_constant_override("h_separation", 6)
+	ch_grid.add_theme_constant_override("v_separation", 6)
 	for bd in STARTER_BUDDIES:
 		var cid: String = str(bd["id"])
 		var sel: bool = (_draft_char == cid)
-		var b := _make_btn("", Color("#E6FCF5") if sel else Color("#F8FAFC"), Color("#12B886") if sel else Color("#DCE6F0"), Color("#1F2D3D"), 13, 16, 68)
+		var b := _make_btn("", Color("#E6FCF5") if sel else Color("#F8FAFC"), Color("#12B886") if sel else Color("#DCE6F0"), Color("#1F2D3D"), 12, 14, 56)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(func():
 			SoundFX.play_hero_cheer()

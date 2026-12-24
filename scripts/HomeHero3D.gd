@@ -19,8 +19,9 @@ var _hero_wing_l: Node3D
 var _hero_wing_r: Node3D
 var _hero_arm_l: Node3D
 var _hero_arm_r: Node3D
-var _hero_eye_l: MeshInstance3D
-var _hero_eye_r: MeshInstance3D
+var _hero_eye_l: Node3D
+var _hero_eye_r: Node3D
+var _hero_head_y: float = 1.44
 var _hero_acc_root: Node3D
 var _hero_halo: Node3D
 var _hero_cape: Node3D
@@ -84,6 +85,7 @@ func _build_env() -> void:
 	add_child(rim)
 
 	_camera = Camera3D.new()
+	_camera.keep_aspect = Camera3D.KEEP_HEIGHT
 	_camera.fov = 44.0
 	_camera.position = Vector3(0.0, 1.85, 4.55)
 	_camera.current = true
@@ -216,28 +218,22 @@ func rebuild_hero(new_char: String, new_acc: String) -> void:
 	_hero_root.scale = Vector3.ONE * 1.08
 	add_child(_hero_root)
 
-	match character_id:
-		"panda": _build_panda(_hero_root)
-		"bunny": _build_bunny(_hero_root)
-		"owl": _build_owl(_hero_root)
-		"penguin": _build_penguin(_hero_root)
-		"cat": _build_cat(_hero_root)
-		"robot": _build_robot(_hero_root)
-		"dragon": _build_dragon(_hero_root)
-		_: _build_fox(_hero_root)
-
-	_add_hero_charm(_hero_root, character_id)
+	var rig: Dictionary = CharacterModels3D.build_character(_hero_root, character_id)
+	_hero_tail = rig["tail"]
+	_hero_ear_l = rig["ear_l"]
+	_hero_ear_r = rig["ear_r"]
+	_hero_wing_l = rig["wing_l"]
+	_hero_wing_r = rig["wing_r"]
+	_hero_arm_l = rig["arm_l"]
+	_hero_arm_r = rig["arm_r"]
+	_hero_eye_l = rig["eye_l"]
+	_hero_eye_r = rig["eye_r"]
+	_hero_head_y = float(rig["head_y"])
 	_build_accessory()
 
 
 func _get_head_y() -> float:
-	match character_id:
-		"owl": return 1.26
-		"penguin": return 1.18
-		"robot": return 1.44
-		"dragon": return 1.48
-		"panda": return 1.50
-		_: return 1.44
+	return _hero_head_y
 
 
 func _build_accessory() -> void:
@@ -378,7 +374,7 @@ func _process(delta: float) -> void:
 			_hero_cape.rotation.x = sin(_time * 4.5) * 0.14
 		var blink: bool = fmod(_time, 3.6) > 3.45
 		if _hero_eye_l != null and _hero_eye_r != null:
-			var sy: float = 0.015 if blink else (0.045 if character_id == "panda" else 0.075)
+			var sy: float = 0.14 if blink else 1.0
 			_hero_eye_l.scale.y = sy
 			_hero_eye_r.scale.y = sy
 
