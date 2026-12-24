@@ -250,10 +250,6 @@ func _notification(what: int) -> void:
 
 func _process(delta: float) -> void:
 	_ui_pulse_time += delta
-	if _home_screen != null and _home_screen.visible and _quick_play_btn != null and _home_page == "academy":
-		var glow_s: float = 1.0 + sin(_ui_pulse_time * 3.4) * 0.014
-		_quick_play_btn.pivot_offset = _quick_play_btn.size * 0.5
-		_quick_play_btn.scale = Vector2(glow_s, glow_s)
 
 	if banner_timer > 0.0:
 		banner_timer -= delta
@@ -617,13 +613,22 @@ func _build_home_screen() -> void:
 	_academy_scroll = ScrollContainer.new()
 	_academy_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_academy_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_academy_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_academy_scroll.visible = false
 	root_vbox.add_child(_academy_scroll)
+
+	var acad_pad := MarginContainer.new()
+	acad_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	acad_pad.add_theme_constant_override("margin_left", 2)
+	acad_pad.add_theme_constant_override("margin_right", 2)
+	acad_pad.add_theme_constant_override("margin_top", 2)
+	acad_pad.add_theme_constant_override("margin_bottom", 12)
+	_academy_scroll.add_child(acad_pad)
 
 	_academy_body = VBoxContainer.new()
 	_academy_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_academy_body.add_theme_constant_override("separation", 10)
-	_academy_scroll.add_child(_academy_body)
+	acad_pad.add_child(_academy_body)
 
 	# Academy Theme Banner Card
 	_acad_banner_card = PanelContainer.new()
@@ -857,12 +862,21 @@ func _build_home_screen() -> void:
 	_worlds_vbox.add_theme_constant_override("separation", 10)
 	_academy_body.add_child(_worlds_vbox)
 
-	# Bottom navigation buttons (clean 4-pill dock)
+	# Bottom navigation buttons (raised clean white pill dock)
+	var nav_dock := PanelContainer.new()
+	var nsb := _style_box(Color(1, 1, 1, 0.96), 20, Color("#D7E3EE"), 2, 1, 0.10)
+	nsb.content_margin_left = 6
+	nsb.content_margin_right = 6
+	nsb.content_margin_top = 6
+	nsb.content_margin_bottom = 6
+	nav_dock.add_theme_stylebox_override("panel", nsb)
+	root_vbox.add_child(nav_dock)
+
 	var nav := HBoxContainer.new()
 	nav.add_theme_constant_override("separation", 6)
-	root_vbox.add_child(nav)
+	nav_dock.add_child(nav)
 
-	_wb_btn = _make_3d_button("📊 Profil", Color.WHITE, Color("#CBD5E1"), Color("#1B3B6F"), 13, 14, 46)
+	_wb_btn = _make_3d_button("📊 Profil", Color("#F8FAFC"), Color("#CBD5E1"), Color("#1B3B6F"), 13, 14, 46)
 	_wb_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_wb_btn.pressed.connect(func():
 		SoundFX.play_ui_click()
@@ -870,7 +884,7 @@ func _build_home_screen() -> void:
 	)
 	nav.add_child(_wb_btn)
 
-	var shop_btn := _make_3d_button("🛒 Mağaza", Color("#FFF9DB"), Color("#F59F00"), Color("#92400E"), 13, 14, 46)
+	var shop_btn := _make_3d_button("🛒 Mağaza", Color("#FFF3BF"), Color("#F59F00"), Color("#92400E"), 13, 14, 46)
 	shop_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	shop_btn.pressed.connect(func():
 		SoundFX.play_ui_click()
@@ -878,7 +892,7 @@ func _build_home_screen() -> void:
 	)
 	nav.add_child(shop_btn)
 
-	_ach_nav_btn = _make_3d_button("🏆 0/12", Color.WHITE, Color("#CBD5E1"), Color("#1B3B6F"), 13, 14, 46)
+	_ach_nav_btn = _make_3d_button("🏆 0/12", Color("#F8FAFC"), Color("#CBD5E1"), Color("#1B3B6F"), 13, 14, 46)
 	_ach_nav_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ach_nav_btn.pressed.connect(func():
 		SoundFX.play_ui_click()
@@ -886,7 +900,7 @@ func _build_home_screen() -> void:
 	)
 	nav.add_child(_ach_nav_btn)
 
-	var ch_btn := _make_3d_button("🦊 Kahraman", Color.WHITE, Color("#CBD5E1"), Color("#1B3B6F"), 13, 14, 46)
+	var ch_btn := _make_3d_button("🦊 Kahraman", Color("#F8FAFC"), Color("#CBD5E1"), Color("#1B3B6F"), 13, 14, 46)
 	ch_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ch_btn.pressed.connect(func():
 		SoundFX.play_ui_click()
@@ -1052,7 +1066,7 @@ func _render_home() -> void:
 	var col_a: Color = Color(str(ac_meta["color"]))
 	var dk_a: Color = Color(str(ac_meta["dark"]))
 	_home_top_sky.color = col_a
-	_home_top_sky.offset_bottom = 112
+	_home_top_sky.offset_bottom = 0
 	_home_bg_rect.color = Color(str(ac_meta["bg"]))
 
 	var st_have_a: int = SaveManager.get_subject_stars(subj)
@@ -1071,13 +1085,13 @@ func _render_home() -> void:
 		c.queue_free()
 
 	if subj == "preschool":
-		# Okul Öncesi: Ultra-sade, sıcak, 4–6 yaşa özel alt başlıklar (sayaç / lise / karmaşa yok!)
+		# Okul Öncesi: 4–6 yaşa özel sade, iri ikonlu, simetrik ve neşeli oyun kartları
 		_mode_panel.visible = false
 		_mode_hint_lbl.visible = false
 		_daily_btn.visible = false
 		_special_row.visible = false
 		_tier_panel.visible = false
-		_sec_title_lbl.text = "🎈 Oyun Başlıkları (4–6 Yaş)"
+		_sec_title_lbl.text = "🎈 Oyun Parkı"
 		_sec_sub_lbl.text = "4 Kategori • 20 Oyun"
 
 		var next_p: int = SaveManager.get_next_playable_level_id_for("preschool")
@@ -1085,7 +1099,7 @@ func _render_home() -> void:
 		_quick_play_btn.add_theme_stylebox_override("normal", _style_box(Color("#2ECC71"), 18, Color("#1E8449"), 5))
 		_quick_play_btn.add_theme_stylebox_override("hover", _style_box(Color("#38D9A9"), 18, Color("#1E8449"), 5))
 		_quick_play_btn.add_theme_stylebox_override("pressed", _style_box(Color("#27AE60"), 18, Color("#1E8449"), 1))
-		_endless_best_lbl.text = "Karışık Eğlence • Rekor: %d" % SaveManager.best_endless_preschool
+		_endless_best_lbl.text = "Karışık Sürpriz • Rekor: %d" % SaveManager.best_endless_preschool
 
 		_render_world_cards(PreschoolData.PRESCHOOL_WORLDS, "preschool")
 
@@ -1201,14 +1215,22 @@ func _render_tier_tabs(accent: Color) -> void:
 func _render_world_cards(worlds: Array, subj: String) -> void:
 	for world in worlds:
 		var theme_d: Dictionary = world["theme"]
+		var lvls: Array = world["levels"]
+		var w_stars: int = 0
+		var w_max: int = lvls.size() * 3
+		for lv_s in lvls:
+			w_stars += SaveManager.get_level_stars(int(lv_s["id"]))
+
 		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", _style_box(theme_d["card_color"], 18, theme_d["card_dark"], 5))
+		card.add_theme_stylebox_override("panel", _style_box(theme_d["card_color"], 20, theme_d["card_dark"], 5, 0, 0.12))
 		var cv := VBoxContainer.new()
-		cv.add_theme_constant_override("separation", 8)
+		cv.add_theme_constant_override("separation", 9)
 
 		var top := HBoxContainer.new()
+		top.add_theme_constant_override("separation", 8)
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info.add_theme_constant_override("separation", 1)
 		var wn := Label.new()
 		wn.text = "%s  %s" % [world.get("icon", ""), world["name"]]
 		wn.add_theme_font_size_override("font_size", 17)
@@ -1216,41 +1238,112 @@ func _render_world_cards(worlds: Array, subj: String) -> void:
 		var ws := Label.new()
 		ws.text = "%s" % world["subtitle"]
 		ws.add_theme_font_size_override("font_size", 12)
-		ws.add_theme_color_override("font_color", Color(1, 1, 1, 0.92))
+		ws.add_theme_color_override("font_color", Color(1, 1, 1, 0.90))
 		info.add_child(wn)
 		info.add_child(ws)
 		top.add_child(info)
 
-		var badge := PanelContainer.new()
-		badge.add_theme_stylebox_override("panel", _style_box(Color(1, 1, 1, 0.24), 99))
+		var star_badge := PanelContainer.new()
+		star_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var b_sb := _style_box(Color(1, 1, 1, 0.24), 99)
+		b_sb.content_margin_left = 10
+		b_sb.content_margin_right = 10
+		b_sb.content_margin_top = 4
+		b_sb.content_margin_bottom = 4
+		star_badge.add_theme_stylebox_override("panel", b_sb)
 		var bl := Label.new()
-		bl.text = str(world["badge"])
-		bl.add_theme_font_size_override("font_size", 11)
-		bl.add_theme_color_override("font_color", Color.WHITE)
-		badge.add_child(bl)
-		top.add_child(badge)
+		bl.text = "★ %d/%d" % [w_stars, w_max]
+		bl.add_theme_font_size_override("font_size", 12)
+		bl.add_theme_color_override("font_color", Color("#FFF9DB"))
+		star_badge.add_child(bl)
+		top.add_child(star_badge)
 		cv.add_child(top)
 
-		var lvls: Array = world["levels"]
 		if subj == "preschool":
+			# Balanced 2x2 visual emoji grid + full-width golden Trophy Finale card (NO empty gap!)
 			var pgrid := GridContainer.new()
 			pgrid.columns = 2
 			pgrid.add_theme_constant_override("h_separation", 8)
 			pgrid.add_theme_constant_override("v_separation", 8)
+			var boss_lvl: Dictionary = {}
+
 			for idx in range(lvls.size()):
 				var lvl: Dictionary = lvls[idx]
+				if bool(lvl.get("boss", false)) or (idx == lvls.size() - 1 and lvls.size() == 5):
+					boss_lvl = lvl
+					continue
 				var lid: int = int(lvl["id"])
 				var st: int = SaveManager.get_level_stars(lid)
 				var st_txt: String = ("★".repeat(st)) + ("☆".repeat(3 - st))
-				var pb := _make_3d_button("%s\n%s" % [str(lvl["title"]), st_txt], Color("#FFF9DB") if st > 0 else Color.WHITE, Color("#F59F00") if st > 0 else Color("#CBD5E1"), Color("#1F2D3D"), 13, 14, 56)
-				pb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				var bg_c: Color = Color("#FFF9DB") if st > 0 else Color.WHITE
+				var dk_c: Color = Color("#F59F00") if st > 0 else Color("#DCE6F0")
+
+				var pb := _make_3d_button("", bg_c, dk_c, Color("#1F2D3D"), 13, 15, 76)
 				pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				pb.pressed.connect(func():
 					SoundFX.play_ui_click()
 					_start_level(lid, subj)
 				)
+				var ivb := VBoxContainer.new()
+				ivb.set_anchors_preset(Control.PRESET_FULL_RECT)
+				ivb.alignment = BoxContainer.ALIGNMENT_CENTER
+				ivb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				ivb.add_theme_constant_override("separation", 1)
+
+				var ic_l := Label.new()
+				ic_l.text = str(lvl.get("icon", "⭐"))
+				ic_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				ic_l.add_theme_font_size_override("font_size", 24)
+				var tl_l := Label.new()
+				tl_l.text = str(lvl["title"])
+				tl_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				tl_l.add_theme_font_size_override("font_size", 13)
+				tl_l.add_theme_color_override("font_color", Color("#1F2D3D"))
+				var sl_l := Label.new()
+				sl_l.text = st_txt
+				sl_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				sl_l.add_theme_font_size_override("font_size", 12)
+				sl_l.add_theme_color_override("font_color", Color("#F59F00") if st > 0 else Color("#94A3B8"))
+				ivb.add_child(ic_l)
+				ivb.add_child(tl_l)
+				ivb.add_child(sl_l)
+				pb.add_child(ivb)
 				pgrid.add_child(pb)
 			cv.add_child(pgrid)
+
+			if not boss_lvl.is_empty():
+				var blid: int = int(boss_lvl["id"])
+				var bst: int = SaveManager.get_level_stars(blid)
+				var bst_txt: String = ("★".repeat(bst)) + ("☆".repeat(3 - bst))
+				var b_bg: Color = Color("#FFE066") if bst > 0 else Color("#FFF3BF")
+				var b_dk: Color = Color("#D97706") if bst > 0 else Color("#F59F00")
+				var bbtn := _make_3d_button("", b_bg, b_dk, Color("#5C2E00"), 14, 15, 50)
+				bbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				bbtn.pressed.connect(func():
+					SoundFX.play_ui_click()
+					_start_level(blid, subj)
+				)
+				var bhb := HBoxContainer.new()
+				bhb.set_anchors_preset(Control.PRESET_FULL_RECT)
+				bhb.alignment = BoxContainer.ALIGNMENT_CENTER
+				bhb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				bhb.add_theme_constant_override("separation", 10)
+				var bi := Label.new()
+				bi.text = "🏆"
+				bi.add_theme_font_size_override("font_size", 22)
+				var bt := Label.new()
+				bt.text = str(boss_lvl["title"])
+				bt.add_theme_font_size_override("font_size", 15)
+				bt.add_theme_color_override("font_color", Color("#7C4700"))
+				var bs := Label.new()
+				bs.text = bst_txt
+				bs.add_theme_font_size_override("font_size", 14)
+				bs.add_theme_color_override("font_color", Color("#B45309") if bst > 0 else Color("#C28A2B"))
+				bhb.add_child(bi)
+				bhb.add_child(bt)
+				bhb.add_child(bs)
+				bbtn.add_child(bhb)
+				cv.add_child(bbtn)
 		else:
 			var pills := HBoxContainer.new()
 			pills.add_theme_constant_override("separation", 6)

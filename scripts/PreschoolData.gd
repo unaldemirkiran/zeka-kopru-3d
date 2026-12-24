@@ -5,37 +5,37 @@ extends Node
 var PRESCHOOL_WORLDS: Array[Dictionary] = []
 
 const WORLD_META: Array[Dictionary] = [
-	{"id": "p_renk", "theme_idx": 3, "name": "Renk & Şekil Bahçesi", "subtitle": "4–6 Yaş • Eşleştirme", "badge": "Eşleştirme", "icon": "🎨",
+	{"id": "p_renk", "theme_idx": 3, "name": "Renk & Şekil Bahçesi", "subtitle": "Eşleştirme Oyunları", "badge": "Eşleştirme", "icon": "🎨",
 		"levels": [
-			{"id": 201, "title": "Renkleri Eşle", "kinds": ["match_color", "match_color", "match_color"]},
-			{"id": 202, "title": "Şekilleri Bul", "kinds": ["match_shape", "match_color", "match_shape"]},
-			{"id": 203, "title": "Aynısını Bul", "kinds": ["match_object", "match_object", "match_shape"]},
-			{"id": 204, "title": "Karışık Eşleştir", "kinds": ["match_color", "match_shape", "match_object"]},
-			{"id": 205, "title": "Bahçe Şampiyonu", "kinds": ["match_color", "match_shape", "match_object", "match_object"]}
+			{"id": 201, "title": "Renkleri Eşle", "icon": "🔴", "kinds": ["match_color", "match_color", "match_color"]},
+			{"id": 202, "title": "Şekilleri Bul", "icon": "🔺", "kinds": ["match_shape", "match_color", "match_shape"]},
+			{"id": 203, "title": "Aynısını Bul", "icon": "👀", "kinds": ["match_object", "match_object", "match_shape"]},
+			{"id": 204, "title": "Karışık Eşle", "icon": "✨", "kinds": ["match_color", "match_shape", "match_object"]},
+			{"id": 205, "title": "Bahçe Şampiyonu", "icon": "🏆", "boss": true, "kinds": ["match_color", "match_shape", "match_object", "match_object"]}
 		]},
-	{"id": "p_hayvan", "theme_idx": 0, "name": "Hayvan & Doğa Çiftliği", "subtitle": "4–6 Yaş • İlişki & Farklı", "badge": "İlişki", "icon": "🐾",
+	{"id": "p_hayvan", "theme_idx": 0, "name": "Hayvan & Doğa Çiftliği", "subtitle": "İlişki & Farklıyı Bul", "badge": "İlişki", "icon": "🐾",
 		"levels": [
-			{"id": 206, "title": "Kim Ne Yer?", "kinds": ["relation_food", "relation_food", "relation_food"]},
-			{"id": 207, "title": "Kimin Yuvası?", "kinds": ["relation_home", "relation_food", "relation_home"]},
-			{"id": 208, "title": "Hangisi Uyar?", "kinds": ["relation_daily", "relation_daily", "relation_home"]},
-			{"id": 209, "title": "Farklıyı Bul!", "kinds": ["odd_one", "odd_one", "relation_food"]},
-			{"id": 210, "title": "Çiftlik Ustası", "kinds": ["relation_food", "relation_home", "relation_daily", "odd_one"]}
+			{"id": 206, "title": "Kim Ne Yer?", "icon": "🥕", "kinds": ["relation_food", "relation_food", "relation_food"]},
+			{"id": 207, "title": "Kimin Yuvası?", "icon": "🏠", "kinds": ["relation_home", "relation_food", "relation_home"]},
+			{"id": 208, "title": "Hangisi Uyar?", "icon": "☂️", "kinds": ["relation_daily", "relation_daily", "relation_home"]},
+			{"id": 209, "title": "Farklıyı Bul!", "icon": "🔍", "kinds": ["odd_one", "odd_one", "relation_food"]},
+			{"id": 210, "title": "Çiftlik Ustası", "icon": "🏆", "boss": true, "kinds": ["relation_food", "relation_home", "relation_daily", "odd_one"]}
 		]},
-	{"id": "p_karsilastir", "theme_idx": 2, "name": "Az–Çok & Büyük–Küçük", "subtitle": "4–6 Yaş • Karşılaştırma", "badge": "Az / Çok", "icon": "⚖️",
+	{"id": "p_karsilastir", "theme_idx": 2, "name": "Az–Çok & Büyük–Küçük", "subtitle": "Karşılaştırma Oyunları", "badge": "Karşılaştır", "icon": "⚖️",
 		"levels": [
-			{"id": 211, "title": "Hangisi Daha Çok?", "kinds": ["compare_more", "compare_more", "compare_more"]},
-			{"id": 212, "title": "Hangisi Daha Az?", "kinds": ["compare_less", "compare_more", "compare_less"]},
-			{"id": 213, "title": "Büyük mü Küçük mü?", "kinds": ["compare_size", "compare_size", "compare_size"]},
-			{"id": 214, "title": "Hızlı / Sıcak / Uzun", "kinds": ["compare_attr", "compare_attr", "compare_size"]},
-			{"id": 215, "title": "Kumsal Ustası", "kinds": ["compare_more", "compare_less", "compare_size", "compare_attr"]}
+			{"id": 211, "title": "Daha Çok", "icon": "🍎", "kinds": ["compare_more", "compare_more", "compare_more"]},
+			{"id": 212, "title": "Daha Az", "icon": "🫐", "kinds": ["compare_less", "compare_more", "compare_less"]},
+			{"id": 213, "title": "Büyük / Küçük", "icon": "🐘", "kinds": ["compare_size", "compare_size", "compare_size"]},
+			{"id": 214, "title": "Hızlı / Sıcak", "icon": "🚀", "kinds": ["compare_attr", "compare_attr", "compare_size"]},
+			{"id": 215, "title": "Kumsal Ustası", "icon": "🏆", "boss": true, "kinds": ["compare_more", "compare_less", "compare_size", "compare_attr"]}
 		]},
-	{"id": "p_oruntu", "theme_idx": 4, "name": "Örüntü & Sayı Parkı", "subtitle": "4–6 Yaş • Örüntü & Sayı", "badge": "Örüntü", "icon": "🧩",
+	{"id": "p_oruntu", "theme_idx": 4, "name": "Örüntü & Sayı Parkı", "subtitle": "Örüntü & Sayma (1–9)", "badge": "Sayı & Örüntü", "icon": "🧩",
 		"levels": [
-			{"id": 216, "title": "Renk Örüntüsü", "kinds": ["pattern_ab", "pattern_ab", "pattern_ab"]},
-			{"id": 217, "title": "Haydi Sayalım (1–5)", "kinds": ["count_1_5", "count_1_5", "pattern_ab"]},
-			{"id": 218, "title": "Şekil Örüntüsü", "kinds": ["pattern_mix", "pattern_ab", "pattern_mix"]},
-			{"id": 219, "title": "Sayalım (5–9)", "kinds": ["count_5_9", "count_1_5", "count_5_9"]},
-			{"id": 220, "title": "Park Şampiyonu", "kinds": ["pattern_ab", "count_1_5", "pattern_mix", "count_5_9"]}
+			{"id": 216, "title": "Renk Örüntüsü", "icon": "🌈", "kinds": ["pattern_ab", "pattern_ab", "pattern_ab"]},
+			{"id": 217, "title": "Sayalım (1–5)", "icon": "✋", "kinds": ["count_1_5", "count_1_5", "pattern_ab"]},
+			{"id": 218, "title": "Şekil Örüntüsü", "icon": "🧩", "kinds": ["pattern_mix", "pattern_ab", "pattern_mix"]},
+			{"id": 219, "title": "Sayalım (5–9)", "icon": "🔢", "kinds": ["count_5_9", "count_1_5", "count_5_9"]},
+			{"id": 220, "title": "Park Şampiyonu", "icon": "🏆", "boss": true, "kinds": ["pattern_ab", "count_1_5", "pattern_mix", "count_5_9"]}
 		]}
 ]
 
@@ -179,6 +179,8 @@ func _build_worlds() -> void:
 			built_levels.append({
 				"id": int(lv["id"]),
 				"title": str(lv["title"]),
+				"icon": str(lv.get("icon", "⭐")),
+				"boss": bool(lv.get("boss", false)),
 				"bridges": bridges
 			})
 		PRESCHOOL_WORLDS.append({
