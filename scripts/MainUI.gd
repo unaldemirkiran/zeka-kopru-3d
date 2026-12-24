@@ -97,6 +97,9 @@ var _app_theme: Theme
 # Screens & Key Controls
 var _safe_pad_top: int = 0
 var _safe_pad_bottom: int = 0
+var _home_margin: MarginContainer
+var _game_hud_sb: StyleBoxFlat
+var _game_dock_sb: StyleBoxFlat
 var _home_screen: Control
 var _game_screen: Control
 var _home_page: String = "hub" # "hub" | "academy"
@@ -215,6 +218,10 @@ func _ready() -> void:
 	_build_achievement_toast()
 	_sync_world_cosmetics()
 	_show_screen("home")
+	if get_viewport() != null:
+		get_viewport().size_changed.connect(_on_safe_area_changed)
+	call_deferred("_on_safe_area_changed")
+	get_tree().create_timer(0.4).timeout.connect(_on_safe_area_changed)
 
 
 func _notification(what: int) -> void:
@@ -321,15 +328,54 @@ func _setup_theme() -> void:
 
 func _compute_safe_area() -> void:
 	_safe_pad_top = 12
-	_safe_pad_bottom = 12
+	_safe_pad_bottom = 16
 	if OS.has_feature("android") or OS.has_feature("ios"):
 		var win_size: Vector2i = DisplayServer.window_get_size()
+		var screen_size: Vector2i = DisplayServer.screen_get_size()
 		var safe: Rect2i = DisplayServer.get_display_safe_area()
-		if win_size.y > 0 and safe.size.y > 0:
-			var scale_y: float = 960.0 / float(win_size.y)
-			_safe_pad_top = maxi(14, int(float(safe.position.y) * scale_y) + 6)
-			var bot_px: int = win_size.y - (safe.position.y + safe.size.y)
-			_safe_pad_bottom = maxi(12, int(float(bot_px) * scale_y) + 6)
+		var usable: Rect2i = DisplayServer.screen_get_usable_rect()
+		var vp_h: float = get_viewport_rect().size.y
+		if vp_h <= 0.0:
+			vp_h = 960.0
+		if win_size.y > 0:
+			var scale_y: float = vp_h / float(win_size.y)
+			var top_safe_px: int = safe.position.y if safe.size.y > 0 else 0
+			var top_usable_px: int = usable.position.y if usable.size.y > 0 else 0
+			var top_px: int = maxi(top_safe_px, top_usable_px)
+			_safe_pad_top = maxi(18, int(float(top_px) * scale_y) + 8)
+
+			var bot_safe_px: int = (win_size.y - (safe.position.y + safe.size.y)) if safe.size.y > 0 else 0
+			var bot_usable_px: int = 0
+			if screen_size.y > 0 and usable.size.y > 0 and win_size.y >= screen_size.y - 4:
+				bot_usable_px = screen_size.y - (usable.position.y + usable.size.y)
+			var bot_px: int = maxi(bot_safe_px, bot_usable_px)
+
+			if bot_px > 0:
+				# Real inset reported: clear system bar completely + comfortable 24px thumb cushion
+				_safe_pad_bottom = maxi(32, int(float(bot_px) * scale_y) + 24)
+			elif screen_size.y > 0 and win_size.y >= screen_size.y - 4:
+				# Edge-to-edge without reported bottom inset: reserve ~58dp for 3-button nav bar
+				_safe_pad_bottom = 82
+			else:
+				# OS already shrunk app window above nav bar: add generous extra thumb buffer
+				_safe_pad_bottom = 32
+
+
+func _on_safe_area_changed() -> void:
+	var prev_top: int = _safe_pad_top
+	var prev_bot: int = _safe_pad_bottom
+	_compute_safe_area()
+	if _safe_pad_top == prev_top and _safe_pad_bottom == prev_bot:
+		return
+	if _home_margin != null:
+		_home_margin.add_theme_constant_override("margin_top", _safe_pad_top)
+		_home_margin.add_theme_constant_override("margin_bottom", _safe_pad_bottom)
+	if _game_hud_sb != null:
+		_game_hud_sb.content_margin_top = _safe_pad_top
+	if _game_dock_sb != null:
+		_game_dock_sb.content_margin_bottom = _safe_pad_bottom + 10
+	if _toast_panel != null:
+		_toast_panel.offset_top = _safe_pad_top + 6
 
 
 func _style_box(bg: Color, radius: int = 16, border_col: Color = Color(0, 0, 0, 0), b_bottom: int = 0, b_all: int = 0, shadow_a: float = 0.0) -> StyleBoxFlat:
@@ -408,17 +454,17 @@ func _build_home_screen() -> void:
 	_home_top_sky.color = Color("#12B886")
 	_home_screen.add_child(_home_top_sky)
 
-	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 14)
-	margin.add_theme_constant_override("margin_right", 14)
-	margin.add_theme_constant_override("margin_top", _safe_pad_top)
-	margin.add_theme_constant_override("margin_bottom", _safe_pad_bottom)
-	_home_screen.add_child(margin)
+	_home_margin = MarginContainer.new()
+	_home_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_home_margin.add_theme_constant_override("margin_left", 14)
+	_home_margin.add_theme_constant_override("margin_right", 14)
+	_home_margin.add_theme_constant_override("margin_top", _safe_pad_top)
+	_home_margin.add_theme_constant_override("margin_bottom", _safe_pad_bottom)
+	_home_screen.add_child(_home_margin)
 
 	var root_vbox := VBoxContainer.new()
 	root_vbox.add_theme_constant_override("separation", 10)
-	margin.add_child(root_vbox)
+	_home_margin.add_child(root_vbox)
 
 	# Compact Clean Header Bar
 	var header := HBoxContainer.new()
@@ -1249,12 +1295,12 @@ func _build_game_screen() -> void:
 
 	# Top HUD
 	var hud_panel := PanelContainer.new()
-	var hud_sb := _style_box(Color.WHITE, 0, Color("#DCE6F0"), 2)
-	hud_sb.content_margin_top = _safe_pad_top
-	hud_sb.content_margin_bottom = 8
-	hud_sb.content_margin_left = 10
-	hud_sb.content_margin_right = 10
-	hud_panel.add_theme_stylebox_override("panel", hud_sb)
+	_game_hud_sb = _style_box(Color.WHITE, 0, Color("#DCE6F0"), 2)
+	_game_hud_sb.content_margin_top = _safe_pad_top
+	_game_hud_sb.content_margin_bottom = 8
+	_game_hud_sb.content_margin_left = 10
+	_game_hud_sb.content_margin_right = 10
+	hud_panel.add_theme_stylebox_override("panel", _game_hud_sb)
 	root_vbox.add_child(hud_panel)
 
 	var hud := HBoxContainer.new()
@@ -1438,12 +1484,12 @@ func _build_game_screen() -> void:
 
 	# Bottom Input Dock
 	var dock := PanelContainer.new()
-	var dsb := _style_box(Color("#E3EEF5"), 0)
-	dsb.content_margin_left = 8
-	dsb.content_margin_right = 8
-	dsb.content_margin_top = 8
-	dsb.content_margin_bottom = _safe_pad_bottom + 8
-	dock.add_theme_stylebox_override("panel", dsb)
+	_game_dock_sb = _style_box(Color("#E3EEF5"), 0)
+	_game_dock_sb.content_margin_left = 8
+	_game_dock_sb.content_margin_right = 8
+	_game_dock_sb.content_margin_top = 8
+	_game_dock_sb.content_margin_bottom = _safe_pad_bottom + 10
+	dock.add_theme_stylebox_override("panel", _game_dock_sb)
 	root_vbox.add_child(dock)
 
 	var dock_stack := VBoxContainer.new()
