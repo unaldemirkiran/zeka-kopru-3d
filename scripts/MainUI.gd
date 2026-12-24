@@ -34,6 +34,15 @@ const HERO_GREETINGS: Array[String] = [
 	"Birlikte her bulmacayı çözebiliriz! 💪"
 ]
 
+const HERO_GREETINGS_SPOKEN: Array[String] = [
+	"Merhaba! Bugün hangi maceraya çıkalım?",
+	"Harikasın! Haydi yeni yıldızlar toplayalım!",
+	"Seninle köprü kurmak çok eğlenceli!",
+	"Hazır mısın? Haydi başlayalım!",
+	"Bugün süper zekice bir gün olacak!",
+	"Birlikte her bulmacayı çözebiliriz!"
+]
+
 # Subject & Session State
 var active_subject: String = "logic"   # "logic" | "math" | "word" | "preschool"
 var is_endless: bool = false
@@ -117,6 +126,7 @@ var _home_sound_btn: Button
 var _hub_view: VBoxContainer
 var _hero_vp: SubViewport
 var _home_hero_3d: HomeHero3D
+var _hero_speech_pill: PanelContainer
 var _hero_speech_lbl: Label
 var _hero_greet_idx: int = 0
 var _academy_grid: GridContainer
@@ -166,8 +176,10 @@ var _blitz_timer_lbl: Label
 var _extra_modals: ExtraModals
 var _toast_panel: PanelContainer
 var _toast_lbl: Label
+var _celebration_fx: CelebrationFX
 var _win_share_btn: Button
 var _ui_pulse_time: float = 0.0
+var _last_wrong_choice_idx: int = -1
 
 var _stage_holder: Control
 var _hud_title_lbl: Label
@@ -182,6 +194,7 @@ var _subvp: SubViewport
 var _bridge_world: Node3D
 var _count_pill_panel: PanelContainer
 var _count_pill_lbl: Label
+var _score_pill_panel: PanelContainer
 var _score_pill_lbl: Label
 var _combo_pill_panel: PanelContainer
 var _combo_pill_lbl: Label
@@ -201,9 +214,12 @@ var _key_buttons: Dictionary = {}
 
 # Modals
 var _modal_win: Control
+var _win_card: PanelContainer
 var _win_title_lbl: Label
 var _win_sub_lbl: Label
-var _win_stars_lbl: Label
+var _win_star_panels: Array[PanelContainer] = []
+var _win_star_lbls: Array[Label] = []
+var _win_balloon_hint_lbl: Label
 var _win_reward_lbl: Label
 var _win_list_title_lbl: Label
 var _win_words_flow: HFlowContainer
@@ -244,6 +260,10 @@ func _ready() -> void:
 	_onboarding_ui.onboarding_cancelled.connect(_on_onboarding_cancelled)
 	add_child(_onboarding_ui)
 	_build_achievement_toast()
+	_celebration_fx = CelebrationFX.new()
+	_celebration_fx.setup(_font_bold)
+	_celebration_fx.balloon_popped.connect(_on_celebration_balloon_popped)
+	add_child(_celebration_fx)
 	_sync_world_cosmetics()
 	if not SaveManager.onboarding_completed:
 		_home_screen.visible = false
@@ -282,6 +302,8 @@ func _handle_back_navigation() -> void:
 		_extra_modals.close_all()
 		SoundFX.play_ui_click()
 	elif _modal_win != null and _modal_win.visible:
+		if _celebration_fx != null:
+			_celebration_fx.clear_all()
 		_modal_win.visible = false
 		_show_screen("home")
 		SoundFX.play_ui_click()
@@ -312,6 +334,10 @@ func _make_scroll_children_pass(node: Node) -> void:
 
 func _process(delta: float) -> void:
 	_ui_pulse_time += delta
+
+	_pulse_cta_button(_quick_play_btn, _home_screen != null and _home_screen.visible and _home_page == "academy", 0.022, delta)
+	_pulse_cta_button(_build_btn, _game_screen != null and _game_screen.visible and _build_btn.visible and not _build_btn.disabled and not is_busy, 0.026, delta)
+	_pulse_cta_button(_win_next_btn, _modal_win != null and _modal_win.visible and _win_next_btn.visible, 0.024, delta)
 
 	if banner_timer > 0.0:
 		banner_timer -= delta
@@ -494,6 +520,7 @@ func _make_3d_button(text: String, bg: Color, bottom: Color, text_col: Color, fo
 	b.add_theme_stylebox_override("hover", hover)
 	b.add_theme_stylebox_override("pressed", pressed)
 	b.add_theme_stylebox_override("disabled", disabled)
+	CelebrationFX.attach_button_juice(b)
 	return b
 
 
@@ -639,6 +666,8 @@ func _build_home_screen() -> void:
 
 	# Cheerful Speech Bubble at Bottom of 3D Stage
 	var speech_pill := PanelContainer.new()
+	_hero_speech_pill = speech_pill
+	speech_pill.resized.connect(func(): speech_pill.pivot_offset = speech_pill.size * 0.5)
 	speech_pill.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	speech_pill.offset_left = 14
 	speech_pill.offset_right = -14
@@ -1004,6 +1033,68 @@ func _on_home_hero_tap(event: InputEvent) -> void:
 			_home_hero_3d.trigger_joy_jump()
 		_hero_greet_idx = (_hero_greet_idx + 1) % HERO_GREETINGS.size()
 		_hero_speech_lbl.text = HERO_GREETINGS[_hero_greet_idx]
+		_pop_control(_hero_speech_pill, 0.92, 1.04)
+		if _celebration_fx != null:
+			_celebration_fx.spawn_burst(get_global_mouse_position(), 16)
+		SoundFX.speak_tr(HERO_GREETINGS_SPOKEN[_hero_greet_idx % HERO_GREETINGS_SPOKEN.size()])
+
+
+func _on_game_hero_tapped() -> void:
+	SoundFX.play_hero_cheer()
+	var ch: Dictionary = LevelData.get_character(SaveManager.selected_char)
+	_show_banner(str(ch.get("emoji", "🦊")), "%s: Harika gidiyorsun, başarabilirsin! ✨" % str(ch.get("name", "Kahraman")), "info", true)
+
+
+func _on_celebration_balloon_popped(_pos: Vector2) -> void:
+	SaveManager.add_score_and_coins(5, 1, 1)
+	session_score += 5
+	session_coins += 1
+	if _win_reward_lbl != null:
+		_win_reward_lbl.text = "+%d Puan  •  +%d 🪙 Altın" % [session_score, session_coins]
+	if _score_pill_lbl != null:
+		_score_pill_lbl.text = "🪙 %d" % SaveManager.coins
+	if _home_coins_btn != null:
+		_home_coins_btn.text = "🪙 %d" % SaveManager.coins
+
+
+func _pulse_cta_button(btn: Button, should_pulse: bool, amp: float, delta: float) -> void:
+	if btn == null:
+		return
+	if bool(btn.get_meta("_pressed_down", false)):
+		return
+	if should_pulse and btn.is_visible_in_tree():
+		btn.pivot_offset = btn.size * 0.5
+		btn.scale = Vector2.ONE * (1.0 + sin(_ui_pulse_time * 3.6) * amp)
+	elif btn.scale != Vector2.ONE:
+		btn.scale = btn.scale.lerp(Vector2.ONE, minf(1.0, delta * 12.0))
+
+
+func _pop_control(ctrl: Control, start_sc: float = 0.90, overshoot: float = 1.06) -> void:
+	if ctrl == null:
+		return
+	ctrl.pivot_offset = ctrl.size * 0.5
+	ctrl.scale = Vector2(start_sc, start_sc)
+	var tw: Tween = ctrl.create_tween()
+	tw.tween_property(ctrl, "scale", Vector2(overshoot, overshoot), 0.11).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ctrl, "scale", Vector2.ONE, 0.10).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+func _animate_choice_card(btn: Button, idx: int, is_fresh: bool, is_just_wrong: bool) -> void:
+	btn.resized.connect(func():
+		btn.pivot_offset = btn.size * 0.5
+	)
+	btn.pivot_offset = btn.size * 0.5
+	if is_fresh:
+		btn.scale = Vector2(0.84, 0.84)
+		var tw: Tween = btn.create_tween()
+		tw.tween_interval(float(idx) * 0.04)
+		tw.tween_property(btn, "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	elif is_just_wrong:
+		var tw: Tween = btn.create_tween()
+		tw.tween_property(btn, "rotation", -0.055, 0.05)
+		tw.tween_property(btn, "rotation", 0.055, 0.07)
+		tw.tween_property(btn, "rotation", -0.028, 0.06)
+		tw.tween_property(btn, "rotation", 0.0, 0.05)
 
 
 func _animate_home_transition(target: Control) -> void:
@@ -1681,6 +1772,7 @@ func _build_game_screen() -> void:
 	_bridge_world = bw_scene.instantiate()
 	_subvp.add_child(_bridge_world)
 	_bridge_world.slot_tapped.connect(_on_3d_slot_tapped)
+	_bridge_world.hero_tapped.connect(_on_game_hero_tapped)
 
 	# Floating top strip: Score (left) | Rule (dead center) | Combo (right)
 	var top_strip := Control.new()
@@ -1693,6 +1785,8 @@ func _build_game_screen() -> void:
 	_stage_holder.add_child(top_strip)
 
 	var score_pill := PanelContainer.new()
+	_score_pill_panel = score_pill
+	score_pill.resized.connect(func(): score_pill.pivot_offset = score_pill.size * 0.5)
 	score_pill.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	score_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	score_pill.add_theme_stylebox_override("panel", _style_box(Color(1, 1, 1, 0.92), 99, Color(0, 0, 0, 0), 0, 0, 0.12))
@@ -1716,6 +1810,7 @@ func _build_game_screen() -> void:
 	top_strip.add_child(_count_pill_panel)
 
 	_combo_pill_panel = PanelContainer.new()
+	_combo_pill_panel.resized.connect(func(): _combo_pill_panel.pivot_offset = _combo_pill_panel.size * 0.5)
 	_combo_pill_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_combo_pill_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_combo_pill_panel.visible = false
@@ -1730,6 +1825,7 @@ func _build_game_screen() -> void:
 
 	# Floating feedback / explanation banner
 	_banner_panel = PanelContainer.new()
+	_banner_panel.resized.connect(func(): _banner_panel.pivot_offset = _banner_panel.size * 0.5)
 	_banner_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	_banner_panel.offset_left = 12
 	_banner_panel.offset_right = -12
@@ -1855,6 +1951,8 @@ func _show_screen(name_id: String) -> void:
 	_home_screen.visible = (name_id == "home")
 	_game_screen.visible = (name_id == "game")
 	if name_id == "home":
+		if _celebration_fx != null:
+			_celebration_fx.clear_all()
 		_render_home()
 	else:
 		_sync_3d_viewports()
@@ -2019,6 +2117,7 @@ func _reset_session_vars() -> void:
 	session_coins = 0
 	is_busy = false
 	_drag_active = false
+	_last_wrong_choice_idx = -1
 	_stage_holder.size_flags_stretch_ratio = 1.05 if active_subject == "logic" else 1.38
 	_bridge_world.set_theme(current_world["theme"])
 	_bridge_world.set_character(SaveManager.selected_char)
@@ -2028,6 +2127,7 @@ func _reset_session_vars() -> void:
 
 func _setup_current_bridge() -> void:
 	is_busy = false
+	_last_wrong_choice_idx = -1
 	locked_slots = {}
 	current_hint = {}
 	player_fill_order.clear()
@@ -2395,8 +2495,15 @@ func _render_logic_ui() -> void:
 	for c in _logic_box.get_children():
 		c.queue_free()
 
-	# Elevated LogicLike Visual Puzzle Card
+	# Elevated LogicLike Visual Puzzle Card (tap to read aloud!)
 	var card := PanelContainer.new()
+	card.resized.connect(func(): card.pivot_offset = card.size * 0.5)
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	card.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			_pop_control(card, 0.96, 1.02)
+			_on_speak_current_question()
+	)
 	card.add_theme_stylebox_override("panel", _style_box(Color.WHITE, 18, Color("#20C997"), 3, 2, 0.10))
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", 6)
@@ -2527,6 +2634,8 @@ func _render_logic_ui() -> void:
 			btn.modulate = Color(1, 1, 1, 0.35)
 		btn.pressed.connect(func(): _on_logic_option_tap(i))
 		grid.add_child(btn)
+		_animate_choice_card(btn, i, logic_eliminated.is_empty(), i == _last_wrong_choice_idx)
+	_last_wrong_choice_idx = -1
 	_logic_box.add_child(grid)
 
 
@@ -2539,6 +2648,8 @@ func _on_logic_option_tap(idx: int) -> void:
 	var is_spatial: bool = (str(current_logic_puzzle.get("visual_type", "")) == "spatial_cubes")
 	if idx == ans_idx:
 		is_busy = true
+		if _celebration_fx != null:
+			_celebration_fx.spawn_burst(get_global_mouse_position(), 22)
 		if is_spatial:
 			_bridge_world.hide_spatial_cubes(true)
 		var tok: String = str(current_logic_puzzle["answer_bridge_token"])
@@ -2553,6 +2664,7 @@ func _on_logic_option_tap(idx: int) -> void:
 		_award_and_cross(exp_txt, 110 + grade * 14, 10 + grade, "Harika!")
 	else:
 		logic_eliminated[idx] = true
+		_last_wrong_choice_idx = idx
 		mistakes_in_level += 1
 		SaveManager.record_skill_attempt(sk_cat, false)
 		combo_count = 0
@@ -2718,6 +2830,8 @@ func _render_math_choices() -> void:
 			btn.modulate = Color(1, 1, 1, 0.35)
 		btn.pressed.connect(func(): _on_math_choice_tap(i, val))
 		grid.add_child(btn)
+		_animate_choice_card(btn, i, math_eliminated.is_empty(), i == _last_wrong_choice_idx)
+	_last_wrong_choice_idx = -1
 	_math_choices_box.add_child(grid)
 
 
@@ -2726,6 +2840,13 @@ func _render_preschool_ui() -> void:
 		c.queue_free()
 
 	var qcard := PanelContainer.new()
+	qcard.resized.connect(func(): qcard.pivot_offset = qcard.size * 0.5)
+	qcard.mouse_filter = Control.MOUSE_FILTER_STOP
+	qcard.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			_pop_control(qcard, 0.96, 1.02)
+			_on_speak_current_question()
+	)
 	qcard.add_theme_stylebox_override("panel", _style_box(Color.WHITE, 18, Color("#FCC2D7"), 3, 2, 0.10))
 	var qvb := VBoxContainer.new()
 	qvb.add_theme_constant_override("separation", 6)
@@ -2737,6 +2858,13 @@ func _render_preschool_ui() -> void:
 	qlbl.add_theme_font_size_override("font_size", 20)
 	qlbl.add_theme_color_override("font_color", Color("#1F2D3D"))
 	qvb.add_child(qlbl)
+
+	var listen_hint := Label.new()
+	listen_hint.text = "🔊 Dokun ve Dinle"
+	listen_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	listen_hint.add_theme_font_size_override("font_size", 11)
+	listen_hint.add_theme_color_override("font_color", Color("#D6336C"))
+	qvb.add_child(listen_hint)
 
 	var vp: String = str(current_preschool_puzzle.get("visual_prompt", ""))
 	if vp != "":
@@ -2792,7 +2920,9 @@ func _render_preschool_ui() -> void:
 		btn.add_child(cv)
 		btn.pressed.connect(func(): _on_preschool_option_tap(i))
 		row.add_child(btn)
+		_animate_choice_card(btn, i, preschool_eliminated.is_empty(), i == _last_wrong_choice_idx)
 
+	_last_wrong_choice_idx = -1
 	_preschool_box.add_child(row)
 
 
@@ -2964,9 +3094,12 @@ func _on_math_choice_tap(idx: int, val: String) -> void:
 	slot_letters[math_missing_idx] = val
 	_bridge_world.set_slot_letters(slot_letters, math_missing_idx, true)
 	if val == str(current_math_problem["answer_str"]):
+		if _celebration_fx != null:
+			_celebration_fx.spawn_burst(get_global_mouse_position(), 22)
 		_complete_math_success()
 	else:
 		math_eliminated[idx] = true
+		_last_wrong_choice_idx = idx
 		mistakes_in_level += 1
 		SaveManager.record_skill_attempt("math", false)
 		combo_count = 0
@@ -2985,6 +3118,8 @@ func _on_preschool_option_tap(idx: int) -> void:
 	var opts: Array = current_preschool_puzzle["options"]
 	if idx == ans_idx:
 		is_busy = true
+		if _celebration_fx != null:
+			_celebration_fx.spawn_burst(get_global_mouse_position(), 22)
 		var tok: String = str(current_preschool_puzzle["answer_bridge_token"])
 		slot_letters[m_idx] = tok
 		_bridge_world.set_slot_letters(slot_letters, m_idx, true)
@@ -2995,13 +3130,15 @@ func _on_preschool_option_tap(idx: int) -> void:
 		_award_and_cross(chip_txt, 100, 10, str(opts[idx].get("label", "")))
 	else:
 		preschool_eliminated[idx] = true
+		_last_wrong_choice_idx = idx
 		mistakes_in_level += 1
 		SaveManager.record_skill_attempt("preschool", false)
 		combo_count = 0
 		_render_hud()
 		SoundFX.play_wobble()
 		_bridge_world.trigger_wobble()
-		_show_banner("💡", "Bir daha bakalım! Başka bir kart seç.", "warn", true)
+		_show_banner("🌟", "Çok yaklaştın! Başka bir kart deneyelim!", "warn", true)
+		SoundFX.speak_tr("Bir daha deneyelim!")
 		_render_preschool_ui()
 
 
@@ -3075,6 +3212,8 @@ func _on_submit_bridge() -> void:
 		if math_input_str == "" or math_input_str == "-":
 			return
 		if math_input_str == str(current_math_problem["answer_str"]):
+			if _celebration_fx != null and _stage_holder != null:
+				_celebration_fx.spawn_burst(_stage_holder.get_global_rect().get_center(), 24)
 			_complete_math_success()
 		else:
 			mistakes_in_level += 1
@@ -3115,6 +3254,8 @@ func _on_submit_bridge() -> void:
 		return
 
 	is_busy = true
+	if _celebration_fx != null and _stage_holder != null:
+		_celebration_fx.spawn_burst(_stage_holder.get_global_rect().get_center(), 24)
 	used_words_session[word] = true
 	level_words_built.append(word)
 	SaveManager.record_word(word)
@@ -3150,6 +3291,9 @@ func _award_and_cross(label_txt: String, base_pts: int, base_coins: int, speak_w
 			blitz_time_left += 3.0
 			extra_tag += " • +3 sn!"
 	_render_hud()
+	_pop_control(_score_pill_panel, 0.92, 1.18)
+	if combo_count >= 2:
+		_pop_control(_combo_pill_panel, 0.85, 1.20)
 
 	var praise: String = PRAISE_WORDS[randi() % PRAISE_WORDS.size()]
 	if is_bonus_bridge:
@@ -3386,6 +3530,7 @@ func _show_banner(emoji: String, text: String, variant: String, auto_hide: bool)
 	var br: Color = Color("#40C057") if variant == "success" else (Color("#FFA94D") if variant == "warn" else Color("#FFD43B"))
 	_banner_panel.add_theme_stylebox_override("panel", _style_box(bg, 16, br, 0, 2, 0.14))
 	_banner_panel.visible = true
+	_pop_control(_banner_panel, 0.92, 1.03)
 	banner_timer = 3.2 if auto_hide else 0.0
 
 
@@ -3596,6 +3741,8 @@ func _build_win_modal() -> void:
 	_modal_win.add_child(center)
 
 	var card := PanelContainer.new()
+	_win_card = card
+	card.resized.connect(func(): card.pivot_offset = card.size * 0.5)
 	card.custom_minimum_size = Vector2(440, 0)
 	card.add_theme_stylebox_override("panel", _style_box(Color.WHITE, 26, Color("#DCE6F0"), 4, 0, 0.25))
 	center.add_child(card)
@@ -3616,11 +3763,34 @@ func _build_win_modal() -> void:
 	_win_sub_lbl.add_theme_color_override("font_color", Color("#5C6F82"))
 	vb.add_child(_win_sub_lbl)
 
-	_win_stars_lbl = Label.new()
-	_win_stars_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_win_stars_lbl.add_theme_font_size_override("font_size", 44)
-	_win_stars_lbl.add_theme_color_override("font_color", Color("#F59F00"))
-	vb.add_child(_win_stars_lbl)
+	_win_star_panels.clear()
+	_win_star_lbls.clear()
+	var stars_row := HBoxContainer.new()
+	stars_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	stars_row.add_theme_constant_override("separation", 14)
+	for si in range(3):
+		var sp := PanelContainer.new()
+		sp.custom_minimum_size = Vector2(72, 72)
+		sp.resized.connect(func(): sp.pivot_offset = sp.size * 0.5)
+		sp.add_theme_stylebox_override("panel", _style_box(Color("#F1F5F9"), 22, Color("#CBD5E1"), 4, 2, 0.12))
+		var sl := Label.new()
+		sl.text = "☆"
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		sl.add_theme_font_size_override("font_size", 42)
+		sl.add_theme_color_override("font_color", Color("#94A3B8"))
+		sp.add_child(sl)
+		stars_row.add_child(sp)
+		_win_star_panels.append(sp)
+		_win_star_lbls.append(sl)
+	vb.add_child(stars_row)
+
+	_win_balloon_hint_lbl = Label.new()
+	_win_balloon_hint_lbl.text = "🎈 Balonlara dokunup patlat, ekstra +1 🪙 kazan!"
+	_win_balloon_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_win_balloon_hint_lbl.add_theme_font_size_override("font_size", 12)
+	_win_balloon_hint_lbl.add_theme_color_override("font_color", Color("#0CA678"))
+	vb.add_child(_win_balloon_hint_lbl)
 
 	_win_reward_lbl = Label.new()
 	_win_reward_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -3653,6 +3823,8 @@ func _build_win_modal() -> void:
 	_win_next_btn = _make_3d_button("SONRAKİ BÖLÜM →", Color("#0CA678"), Color("#087F5B"), Color.WHITE, 18, 16, 54)
 	_win_next_btn.pressed.connect(func():
 		SoundFX.play_ui_click()
+		if _celebration_fx != null:
+			_celebration_fx.clear_all()
 		_modal_win.visible = false
 		var nid: int = _get_next_id_for_active()
 		if nid > 0:
@@ -3668,6 +3840,8 @@ func _build_win_modal() -> void:
 	rep.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rep.pressed.connect(func():
 		SoundFX.play_ui_click()
+		if _celebration_fx != null:
+			_celebration_fx.clear_all()
 		_modal_win.visible = false
 		if int(current_level.get("id", 0)) <= -400:
 			_start_blitz(active_subject)
@@ -3684,6 +3858,8 @@ func _build_win_modal() -> void:
 	home.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	home.pressed.connect(func():
 		SoundFX.play_ui_click()
+		if _celebration_fx != null:
+			_celebration_fx.clear_all()
 		_modal_win.visible = false
 		_show_screen("home")
 	)
@@ -3728,7 +3904,6 @@ func _open_win_modal(stars: int, was_blitz: bool = false) -> void:
 		_win_title_lbl.text = "%s Tamam!" % current_level["title"]
 		var flaw_txt: String = " • 💎 Kusursuz (+15 🪙)!" if (mistakes_in_level == 0 and hints_used_in_level == 0) else ""
 		_win_sub_lbl.text = "%s köprülerini geçtin!%s" % [current_world["name"], flaw_txt]
-	_win_stars_lbl.text = ("★".repeat(stars)) + ("☆".repeat(3 - stars))
 	_win_reward_lbl.text = "+%d Puan  •  +%d 🪙 Altın" % [session_score, session_coins]
 	_win_list_title_lbl.text = "Çözdüğün Bulmacalar:" if active_subject == "logic" else ("Çözdüğün İşlemler:" if active_subject == "math" else ("Başardığın Görevler:" if active_subject == "preschool" else "Kurduğun Kelimeler:"))
 	for c in _win_words_flow.get_children():
@@ -3744,8 +3919,59 @@ func _open_win_modal(stars: int, was_blitz: bool = false) -> void:
 	_win_next_btn.visible = (not is_daily) and (not was_blitz) and (not is_adaptive) and (not is_spatial_session) and (_get_next_id_for_active() > 0)
 	_modal_win.visible = true
 	_modal_win.modulate = Color(1, 1, 1, 0)
-	var tw := create_tween()
+	var tw: Tween = create_tween()
 	tw.tween_property(_modal_win, "modulate:a", 1.0, 0.18)
+
+	# Elastic win card pop-in
+	if _win_card != null:
+		_win_card.pivot_offset = _win_card.size * 0.5
+		_win_card.scale = Vector2(0.74, 0.74)
+		var ctw: Tween = _win_card.create_tween()
+		ctw.tween_property(_win_card, "scale", Vector2.ONE, 0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	# Reset 3 star badges to unlit state, then reveal sequentially with chimes & bursts
+	var empty_sb: StyleBoxFlat = _style_box(Color("#F1F5F9"), 22, Color("#CBD5E1"), 4, 2, 0.10)
+	for i in range(_win_star_panels.size()):
+		var sp: PanelContainer = _win_star_panels[i]
+		var sl: Label = _win_star_lbls[i]
+		sp.add_theme_stylebox_override("panel", empty_sb)
+		sl.text = "☆"
+		sl.add_theme_color_override("font_color", Color("#94A3B8"))
+		sp.pivot_offset = sp.size * 0.5
+		sp.scale = Vector2(0.35, 0.35)
+		var is_earned: bool = (i < stars)
+		var stw: Tween = sp.create_tween()
+		stw.tween_interval(0.16 + float(i) * 0.22)
+		stw.tween_callback(func():
+			if not _modal_win.visible:
+				return
+			sp.pivot_offset = sp.size * 0.5
+			if is_earned:
+				sp.add_theme_stylebox_override("panel", _style_box(Color("#FFF3BF"), 22, Color("#F59F00"), 4, 2, 0.18))
+				sl.text = "★"
+				sl.add_theme_color_override("font_color", Color("#F59F00"))
+				SoundFX.play_star_pop(i)
+				if _celebration_fx != null:
+					_celebration_fx.spawn_burst(sp.get_global_rect().get_center(), 14)
+		)
+		if is_earned:
+			stw.tween_property(sp, "scale", Vector2(1.26, 1.26), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			stw.tween_property(sp, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		else:
+			stw.tween_property(sp, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+	# Full-screen confetti shower & poppable celebration balloons
+	if _celebration_fx != null:
+		_celebration_fx.clear_all()
+		_celebration_fx.start_victory(_win_card)
+
+	# Warm Turkish voice praise (no emojis for TTS)
+	if stars >= 3:
+		SoundFX.speak_tr("Yaşasın! Üç yıldız kazandın! Harikasın!")
+	elif stars == 2:
+		SoundFX.speak_tr("Aferin sana! Bölümü başarıyla tamamladın!")
+	else:
+		SoundFX.speak_tr("Tebrikler! Köprüleri geçtin!")
 
 
 func _build_chars_modal() -> void:

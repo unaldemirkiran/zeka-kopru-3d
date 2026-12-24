@@ -192,6 +192,28 @@ func _build_sounds() -> void:
 		{"f": 1046.5, "t": 0.61, "d": 0.44, "v": 0.34, "overtone": 0.10}
 	])
 
+	var balloon_freqs: Array[float] = [523.25, 659.25, 783.99, 1046.5]
+	for i in range(balloon_freqs.size()):
+		var base_f: float = balloon_freqs[i]
+		_streams["balloon_%d" % i] = _make_melody([
+			{"f": base_f * 0.55, "f_end": base_f * 1.45, "t": 0.0, "d": 0.065, "v": 0.32, "overtone": 0.12},
+			{"f": base_f * 2.0, "t": 0.045, "d": 0.11, "v": 0.18, "overtone": 0.06}
+		])
+
+	_streams["star_0"] = _make_melody([
+		{"f": 523.25, "t": 0.0, "d": 0.16, "v": 0.28, "overtone": 0.09},
+		{"f": 1046.5, "t": 0.05, "d": 0.26, "v": 0.30, "overtone": 0.08}
+	])
+	_streams["star_1"] = _make_melody([
+		{"f": 659.25, "t": 0.0, "d": 0.16, "v": 0.29, "overtone": 0.09},
+		{"f": 1318.51, "t": 0.05, "d": 0.28, "v": 0.31, "overtone": 0.08}
+	])
+	_streams["star_2"] = _make_melody([
+		{"f": 783.99, "t": 0.0, "d": 0.16, "v": 0.30, "overtone": 0.09},
+		{"f": 1046.5, "t": 0.05, "d": 0.22, "v": 0.30, "overtone": 0.09},
+		{"f": 1567.98, "t": 0.10, "d": 0.38, "v": 0.34, "overtone": 0.10}
+	])
+
 
 static func _add_synth_note(samples: PackedFloat32Array, sample_count: int, sr: int, start_t: float, dur: float, freq: float, vol: float, attack_s: float, decay_pow: float, h2: float, h3: float, trem_hz: float = 0.0) -> void:
 	var start_idx: int = int(start_t * float(sr))
@@ -451,6 +473,16 @@ func play_bonus_coin() -> void:
 func play_level_win() -> void:
 	_play("win")
 	_vibrate(45)
+
+
+func play_balloon_pop(idx: int = 0) -> void:
+	_play("balloon_%d" % posmod(idx, 4))
+	_vibrate(16)
+
+
+func play_star_pop(star_idx: int = 0) -> void:
+	_play("star_%d" % clampi(star_idx, 0, 2))
+	_vibrate(20)
 
 
 func speak_tr(text: String) -> void:

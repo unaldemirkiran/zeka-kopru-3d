@@ -173,6 +173,7 @@ func _make_btn(text: String, bg: Color, bottom: Color, text_col: Color, font_siz
 	b.add_theme_stylebox_override("normal", _style_box(bg, radius, bottom, 5))
 	b.add_theme_stylebox_override("hover", _style_box(bg.lightened(0.05), radius, bottom, 5))
 	b.add_theme_stylebox_override("pressed", _style_box(bg.darkened(0.08), radius, bottom, 1))
+	CelebrationFX.attach_button_juice(b)
 	return b
 
 

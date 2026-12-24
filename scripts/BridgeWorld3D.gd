@@ -4,6 +4,7 @@ extends Node3D
 ## 2–9 harfli köprüler, altın kilitli harfler, 2× bonus kristali, 12 dünya teması ve 8 eklemli 3D karakter!
 
 signal slot_tapped(slot_index: int)
+signal hero_tapped
 
 var theme: Dictionary = {}
 var character_id: String = "fox"
@@ -78,6 +79,8 @@ var _hero_ear_l: Node3D
 var _hero_ear_r: Node3D
 var _hero_wing_l: Node3D
 var _hero_wing_r: Node3D
+var _hero_arm_l: Node3D
+var _hero_arm_r: Node3D
 var _hero_eye_l: MeshInstance3D
 var _hero_eye_r: MeshInstance3D
 var _hero_accessory_root: Node3D
@@ -92,6 +95,7 @@ var _right_hero_pos: Vector3 = Vector3(2.6, 0.0, 0.0)
 var _time: float = 0.0
 var _wobble_timer: float = 0.0
 var _celebrate_timer: float = 0.0
+var _tap_cheer_timer: float = 0.0
 var _cross_progress: float = 0.0
 var _cross_waypoints: Array[Vector3] = []
 var _last_stepped_plank: int = -1
@@ -757,6 +761,12 @@ func handle_screen_tap(screen_pos: Vector2) -> void:
 		return
 	var from: Vector3 = _camera.project_ray_origin(screen_pos)
 	var dir: Vector3 = _camera.project_ray_normal(screen_pos)
+	var hero_center: Vector3 = _left_hero_pos + Vector3(0.0, 0.78, 0.0)
+	var proj_t: float = (hero_center - from).dot(dir)
+	if proj_t > 0.0 and (from + dir * proj_t).distance_to(hero_center) <= 1.05:
+		trigger_hero_tap_cheer()
+		hero_tapped.emit()
+		return
 	if absf(dir.y) < 0.001:
 		return
 	var t: float = (_deck_y - from.y) / dir.y
@@ -768,6 +778,11 @@ func handle_screen_tap(screen_pos: Vector2) -> void:
 		if absf(hit.x - p.x) <= _plank_w * 0.62 and absf(hit.z - p.z) <= 1.25:
 			slot_tapped.emit(i)
 			return
+
+
+func trigger_hero_tap_cheer() -> void:
+	_tap_cheer_timer = 0.68
+	_spawn_sparkles(_left_hero_pos + Vector3(0.0, 1.25, 0.0), 14, _get_active_trail_colors())
 
 
 # ==================== SCENE BUILDERS ====================
@@ -1331,6 +1346,8 @@ func _rebuild_hero() -> void:
 	_hero_ear_r = null
 	_hero_wing_l = null
 	_hero_wing_r = null
+	_hero_arm_l = null
+	_hero_arm_r = null
 	_hero_eye_l = null
 	_hero_eye_r = null
 
@@ -1349,6 +1366,7 @@ func _rebuild_hero() -> void:
 		"dragon": _build_dragon(_hero_root)
 		_: _build_fox(_hero_root)
 
+	_add_hero_charm(_hero_root, character_id)
 	_hero_q_bubble = Node3D.new()
 	_hero_q_bubble.position = Vector3(0.0, 2.05, 0.0)
 	var ql := Label3D.new()
@@ -1611,6 +1629,60 @@ func _build_dragon(root: Node3D) -> void:
 	_hero_tail = Node3D.new(); _hero_tail.position = Vector3(0, 0.34, -0.34); _add_sphere(_hero_tail, Vector3(0, 0.08, -0.28), Vector3(0.15, 0.14, 0.32), emerald); _add_cone(_hero_tail, Vector3(0, 0.16, -0.58), 0.10, 0.22, fire); root.add_child(_hero_tail)
 
 
+func _add_hero_charm(root: Node3D, cid: String) -> void:
+	if cid != "panda" and _hero_eye_l != null and _hero_eye_r != null:
+		var catch_mat: StandardMaterial3D = _unlit_mat(Color.WHITE)
+		for eye_node in [_hero_eye_l, _hero_eye_r]:
+			var cl := MeshInstance3D.new()
+			var csm := SphereMesh.new()
+			csm.radius = 1.0; csm.height = 2.0; csm.radial_segments = 8; csm.rings = 6
+			cl.mesh = csm
+			cl.position = Vector3(0.28, 0.30, 0.86)
+			cl.scale = Vector3(0.34, 0.34, 0.26)
+			cl.material_override = catch_mat
+			(eye_node as MeshInstance3D).add_child(cl)
+
+	var blush_mat: StandardMaterial3D = _unlit_mat(Color(1.0, 0.48, 0.66, 0.72), true)
+	var bx: float = 0.25
+	var by: float = 1.03
+	var bz: float = 0.33
+	match cid:
+		"owl": bx = 0.25; by = 0.87; bz = 0.35
+		"penguin": bx = 0.22; by = 0.98; bz = 0.33
+		"robot": bx = 0.21; by = 1.04; bz = 0.35
+		"dragon": bx = 0.24; by = 1.07; bz = 0.37
+	_add_sphere(root, Vector3(-bx, by, bz), Vector3(0.068, 0.042, 0.032), blush_mat)
+	_add_sphere(root, Vector3(bx, by, bz), Vector3(0.068, 0.042, 0.032), blush_mat)
+
+	if cid in ["fox", "panda", "bunny", "cat", "robot"]:
+		var arm_col := Color("#F26419")
+		var paw_col := Color("#2B2D42")
+		var rough_v: float = 0.62
+		var metal_v: float = 0.0
+		match cid:
+			"panda":
+				arm_col = Color("#2B2D42"); paw_col = Color("#2B2D42"); rough_v = 0.55
+			"bunny":
+				arm_col = Color("#FFF9F2"); paw_col = Color("#FFA8C5"); rough_v = 0.70
+			"cat":
+				arm_col = Color("#FFF5F8"); paw_col = Color("#FF85A1"); rough_v = 0.66
+			"robot":
+				arm_col = Color("#CBD5E1"); paw_col = Color("#38B6FF"); rough_v = 0.28; metal_v = 0.60
+		var arm_mat: StandardMaterial3D = _mat(arm_col, rough_v, metal_v)
+		var paw_mat: StandardMaterial3D = _mat(paw_col, 0.50, metal_v * 0.5)
+		var sx: float = 0.39 if cid == "robot" else 0.36
+		_hero_arm_l = Node3D.new()
+		_hero_arm_l.position = Vector3(-sx, 0.64, 0.05)
+		_add_sphere(_hero_arm_l, Vector3(-0.07, -0.13, 0.04), Vector3(0.10, 0.20, 0.11), arm_mat)
+		_add_sphere(_hero_arm_l, Vector3(-0.09, -0.26, 0.06), Vector3(0.085, 0.085, 0.095), paw_mat)
+		root.add_child(_hero_arm_l)
+		_hero_arm_r = Node3D.new()
+		_hero_arm_r.position = Vector3(sx, 0.64, 0.05)
+		_add_sphere(_hero_arm_r, Vector3(0.07, -0.13, 0.04), Vector3(0.10, 0.20, 0.11), arm_mat)
+		_add_sphere(_hero_arm_r, Vector3(0.09, -0.26, 0.06), Vector3(0.085, 0.085, 0.095), paw_mat)
+		root.add_child(_hero_arm_r)
+
+
 func _add_sphere(parent: Node3D, pos: Vector3, radii: Vector3, mat: StandardMaterial3D) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var sm := SphereMesh.new()
@@ -1846,12 +1918,40 @@ func _update_hero_anim(dt: float) -> void:
 	if _hero_root == null:
 		return
 
+	_tap_cheer_timer = maxf(0.0, _tap_cheer_timer - dt)
+
 	if _hero_tail != null:
 		_hero_tail.rotation.y = sin(_time * 6.5) * 0.35
 	if _hero_wing_l != null and _hero_wing_r != null:
-		var fl: float = sin(_time * 18.0) * 0.55 if _hero_state == "celebrate" else sin(_time * 3.0) * 0.10
+		var fl: float = sin(_time * 18.0) * 0.55 if (_hero_state == "celebrate" or _tap_cheer_timer > 0.0) else sin(_time * 3.0) * 0.10
 		_hero_wing_l.rotation.z = fl
 		_hero_wing_r.rotation.z = -fl
+	if _hero_arm_l != null and _hero_arm_r != null:
+		if _hero_state == "celebrate" or _tap_cheer_timer > 0.0:
+			_hero_arm_l.rotation.x = 0.0
+			_hero_arm_r.rotation.x = 0.0
+			_hero_arm_l.rotation.z = -2.35 + sin(_time * 20.0) * 0.26
+			_hero_arm_r.rotation.z = 2.35 - sin(_time * 20.0) * 0.26
+		elif _hero_state == "crossing":
+			var sw: float = sin(_cross_progress * PI * 2.0) * 0.55
+			_hero_arm_l.rotation.x = sw
+			_hero_arm_r.rotation.x = -sw
+			_hero_arm_l.rotation.z = -0.22
+			_hero_arm_r.rotation.z = 0.22
+		elif _hero_state == "curious":
+			_hero_arm_l.rotation.x = 0.0
+			_hero_arm_r.rotation.x = 0.0
+			_hero_arm_l.rotation.z = -0.62
+			_hero_arm_r.rotation.z = 0.62
+		else:
+			_hero_arm_l.rotation.x = 0.0
+			_hero_arm_r.rotation.x = 0.0
+			var wave_t: float = fmod(_time, 5.2)
+			_hero_arm_l.rotation.z = -0.14 - sin(_time * 3.0) * 0.08
+			if wave_t < 1.35:
+				_hero_arm_r.rotation.z = 2.10 + sin(_time * 14.0) * 0.30
+			else:
+				_hero_arm_r.rotation.z = 0.14 + sin(_time * 3.0) * 0.08
 	if _hero_ear_l != null and _hero_ear_r != null and character_id == "bunny":
 		var eb: float = sin(_time * 6.0) * 0.10
 		_hero_ear_l.rotation.x = eb
@@ -1880,6 +1980,8 @@ func _update_hero_anim(dt: float) -> void:
 		pos.y += sin(local_t * PI) * 0.72
 		_hero_root.position = pos
 		_hero_root.rotation_degrees = Vector3(0.0, 90.0, 0.0)
+		var cst: float = sin(local_t * PI) * 0.14 - (0.10 if (local_t < 0.12 or local_t > 0.88) else 0.0)
+		_hero_root.scale = Vector3(1.0 - cst * 0.55, 1.0 + cst, 1.0 - cst * 0.55)
 
 		if seg_idx > 0 and seg_idx <= _slots.size() and _last_stepped_plank < seg_idx - 1:
 			_last_stepped_plank = seg_idx - 1
@@ -1891,6 +1993,7 @@ func _update_hero_anim(dt: float) -> void:
 		if _cross_progress >= float(segs):
 			_hero_root.position = _cross_waypoints[_cross_waypoints.size() - 1]
 			_hero_root.rotation_degrees = Vector3(0.0, 0.0, 0.0)
+			_hero_root.scale = Vector3.ONE
 			_hero_state = "celebrate"
 			_celebrate_timer = 0.75
 			if _on_cross_done_cb.is_valid():
@@ -1900,18 +2003,35 @@ func _update_hero_anim(dt: float) -> void:
 
 	elif _hero_state == "celebrate":
 		_celebrate_timer = maxf(0.0, _celebrate_timer - dt)
-		var hop: float = absf(sin(_time * 9.0)) * 0.56
+		var hop_s: float = absf(sin(_time * 9.0))
+		var hop: float = hop_s * 0.56
 		_hero_root.position = Vector3(_right_hero_pos.x, _right_hero_pos.y + hop, _right_hero_pos.z)
 		_hero_root.rotation_degrees = Vector3(0.0, fmod(_time * 320.0, 360.0), 0.0)
+		var csq: float = (hop_s - 0.35) * 0.14
+		_hero_root.scale = Vector3(1.0 - csq * 0.6, 1.0 + csq, 1.0 - csq * 0.6)
 
 	elif _hero_state == "curious":
 		_hero_root.position = _left_hero_pos
 		_hero_root.rotation_degrees = Vector3(0.0, 35.0, sin(_time * 12.0) * 12.0)
+		_hero_root.scale = Vector3(1.03, 0.96, 1.03)
+
+	elif _tap_cheer_timer > 0.0:
+		var u: float = 1.0 - (_tap_cheer_timer / 0.68)
+		_hero_root.position = Vector3(_left_hero_pos.x, _left_hero_pos.y + sin(u * PI) * 0.68, _left_hero_pos.z)
+		_hero_root.rotation_degrees = Vector3(0.0, 72.0 + u * 360.0, 0.0)
+		if u > 0.80:
+			var sq: float = sin(((u - 0.80) / 0.20) * PI) * 0.14
+			_hero_root.scale = Vector3(1.0 + sq, 1.0 - sq * 1.15, 1.0 + sq)
+		else:
+			var st: float = sin(u * PI) * 0.12
+			_hero_root.scale = Vector3(1.0 - st * 0.6, 1.0 + st, 1.0 - st * 0.6)
 
 	else:
 		var bob: float = absf(sin(_time * 3.1)) * 0.08
 		_hero_root.position = Vector3(_left_hero_pos.x, _left_hero_pos.y + bob, _left_hero_pos.z)
 		_hero_root.rotation_degrees = Vector3(0.0, 72.0, 0.0)
+		var s_idle: float = sin(_time * 3.1) * 0.032
+		_hero_root.scale = Vector3(1.0 - s_idle, 1.0 + s_idle * 1.35, 1.0 - s_idle)
 
 
 # ==================== MATERIAL HELPERS ====================
