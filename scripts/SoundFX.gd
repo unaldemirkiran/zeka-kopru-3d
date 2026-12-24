@@ -1,13 +1,19 @@
 extends Node
 
-## Köprü Kur 3D — Önceden Üretilmiş Marimba WAV Ses Efektleri + Kombo & Bonus + Türkçe TTS
+## ZekaKöprü 3D — Marimba SFX, 4 Katmanlı Neşeli 16 sn Fon Müziği (BGM), TTS Ses Kısma & Android Titreşim
 
 const SAMPLE_RATE: int = 22050
+const BGM_SAMPLE_RATE: int = 22050
+const BGM_NORMAL_DB: float = -10.0
+const BGM_DUCK_DB: float = -21.0
 const POOL_SIZE: int = 6
 
 var _players: Array[AudioStreamPlayer] = []
 var _next_player: int = 0
 var _streams: Dictionary = {}
+var _bgm_player: AudioStreamPlayer
+var _bgm_built: bool = false
+var _duck_timer: float = 0.0
 var _tr_voice_id: String = ""
 var _tts_checked: bool = false
 
@@ -17,7 +23,39 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
+	_bgm_player = AudioStreamPlayer.new()
+	_bgm_player.volume_db = BGM_NORMAL_DB
+	add_child(_bgm_player)
 	_build_sounds()
+	call_deferred("_init_bgm")
+
+
+func _process(delta: float) -> void:
+	if _bgm_player == null:
+		return
+	if _duck_timer > 0.0:
+		_duck_timer = maxf(0.0, _duck_timer - delta)
+		_bgm_player.volume_db = lerpf(_bgm_player.volume_db, BGM_DUCK_DB, minf(1.0, delta * 10.0))
+	else:
+		_bgm_player.volume_db = lerpf(_bgm_player.volume_db, BGM_NORMAL_DB, minf(1.0, delta * 3.5))
+
+
+func _init_bgm() -> void:
+	if not _bgm_built:
+		_bgm_built = true
+		_bgm_player.stream = _make_cheerful_bgm_loop()
+	sync_bgm()
+
+
+func sync_bgm() -> void:
+	if _bgm_player == null or _bgm_player.stream == null:
+		return
+	if SaveManager.bgm_enabled and SaveManager.sound_enabled:
+		if not _bgm_player.playing:
+			_bgm_player.play()
+	else:
+		if _bgm_player.playing:
+			_bgm_player.stop()
 
 
 func _detect_tr_voice() -> void:
@@ -47,10 +85,38 @@ func _build_sounds() -> void:
 		{"f": 620.0, "f_end": 750.0, "t": 0.0, "d": 0.055, "v": 0.18, "overtone": 0.04}
 	])
 
+	_streams["rotate"] = _make_melody([
+		{"f": 520.0, "f_end": 660.0, "t": 0.0, "d": 0.06, "v": 0.16, "overtone": 0.04}
+	])
+
+	_streams["tick"] = _make_melody([
+		{"f": 880.0, "f_end": 820.0, "t": 0.0, "d": 0.05, "v": 0.22, "overtone": 0.03}
+	])
+
+	_streams["hero_cheer"] = _make_melody([
+		{"f": 523.25, "f_end": 587.33, "t": 0.0, "d": 0.10, "v": 0.28, "overtone": 0.08},
+		{"f": 659.25, "t": 0.08, "d": 0.11, "v": 0.28, "overtone": 0.08},
+		{"f": 1046.5, "t": 0.16, "d": 0.24, "v": 0.30, "overtone": 0.09}
+	])
+
 	_streams["hint"] = _make_melody([
 		{"f": 659.25, "t": 0.0, "d": 0.14, "v": 0.24, "overtone": 0.08},
 		{"f": 880.0, "t": 0.08, "d": 0.18, "v": 0.26, "overtone": 0.08},
 		{"f": 1174.66, "t": 0.16, "d": 0.24, "v": 0.24, "overtone": 0.06}
+	])
+
+	_streams["buy"] = _make_melody([
+		{"f": 783.99, "t": 0.0, "d": 0.09, "v": 0.26, "overtone": 0.08},
+		{"f": 1046.5, "t": 0.07, "d": 0.12, "v": 0.28, "overtone": 0.09},
+		{"f": 1318.51, "t": 0.15, "d": 0.24, "v": 0.30, "overtone": 0.09}
+	])
+
+	_streams["achievement"] = _make_melody([
+		{"f": 523.25, "t": 0.0, "d": 0.12, "v": 0.28, "overtone": 0.09},
+		{"f": 659.25, "t": 0.08, "d": 0.12, "v": 0.28, "overtone": 0.09},
+		{"f": 783.99, "t": 0.16, "d": 0.14, "v": 0.30, "overtone": 0.10},
+		{"f": 1046.5, "t": 0.24, "d": 0.20, "v": 0.32, "overtone": 0.10},
+		{"f": 1567.98, "t": 0.36, "d": 0.36, "v": 0.32, "overtone": 0.08}
 	])
 
 	_streams["wobble"] = _make_melody([
@@ -65,7 +131,6 @@ func _build_sounds() -> void:
 		{"f": 1046.5, "t": 0.19, "d": 0.34, "v": 0.30, "overtone": 0.08}
 	])
 
-	# Kombo yükselen akorları (x2..x5)
 	for lvl in range(2, 6):
 		var mult: float = pow(1.06, float(lvl - 2))
 		_streams["combo_%d" % lvl] = _make_melody([
@@ -88,6 +153,108 @@ func _build_sounds() -> void:
 		{"f": 880.0, "t": 0.48, "d": 0.13, "v": 0.28, "overtone": 0.08},
 		{"f": 1046.5, "t": 0.61, "d": 0.44, "v": 0.34, "overtone": 0.10}
 	])
+
+
+func _add_synth_note(samples: PackedFloat32Array, sample_count: int, sr: int, start_t: float, dur: float, freq: float, vol: float, attack_s: float, decay_pow: float, h2: float, h3: float, trem_hz: float = 0.0) -> void:
+	var start_idx: int = int(start_t * float(sr))
+	var len_idx: int = int(dur * float(sr))
+	var att_idx: float = maxf(1.0, attack_s * float(sr))
+	var phase: float = 0.0
+	var dphase: float = TAU * freq / float(sr)
+	for j in range(len_idx):
+		var idx: int = (start_idx + j) % sample_count
+		var u: float = float(j) / float(maxi(1, len_idx))
+		phase += dphase
+		var env: float = minf(1.0, float(j) / att_idx) * pow(maxf(0.0, 1.0 - u), decay_pow)
+		if trem_hz > 0.0:
+			env *= (0.90 + 0.10 * sin(TAU * trem_hz * (float(j) / float(sr))))
+		var sig: float = sin(phase) + sin(phase * 2.0) * h2 + sin(phase * 3.0) * h3
+		samples[idx] = clampf(samples[idx] + sig * vol * env, -0.92, 0.92)
+
+
+func _make_cheerful_bgm_loop() -> AudioStreamWAV:
+	# 16-second (8 bars at 120 BPM) bright, cozy Nintendo/Duolingo-style puzzle theme!
+	# Layers: Warm Electric Piano Chords + Playful Marimba Melody + Bouncy Bass + Chime Sparkles
+	var total_dur: float = 16.0
+	var sample_count: int = int(total_dur * BGM_SAMPLE_RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(sample_count)
+
+	# 1) Warm Electric Piano Pad Chords (8 bars, 2.0s each)
+	# Cmaj7 -> Am7 -> Fmaj7 -> G6 -> Em7 -> Am7 -> Dm7 -> G7
+	var chords: Array = [
+		[261.63, 329.63, 392.00, 493.88],  # Bar 0: Cmaj7
+		[220.00, 261.63, 329.63, 392.00],  # Bar 1: Am7
+		[174.61, 220.00, 261.63, 329.63],  # Bar 2: Fmaj7
+		[196.00, 246.94, 293.66, 329.63],  # Bar 3: G6
+		[164.81, 246.94, 293.66, 392.00],  # Bar 4: Em7
+		[220.00, 261.63, 329.63, 392.00],  # Bar 5: Am7
+		[146.83, 220.00, 261.63, 349.23],  # Bar 6: Dm7
+		[196.00, 246.94, 293.66, 349.23]   # Bar 7: G7
+	]
+	for b in range(8):
+		var bt: float = float(b) * 2.0
+		var ch_notes: Array = chords[b]
+		for f in ch_notes:
+			_add_synth_note(samples, sample_count, BGM_SAMPLE_RATE, bt, 1.95, float(f), 0.055, 0.08, 1.15, 0.16, 0.04, 3.2)
+
+	# 2) Bouncy Warm Bass Groove (beat 1 & beat 3 + cute 5th pickup)
+	var bass_roots: Array[float] = [130.81, 110.00, 87.31, 98.00, 164.81, 110.00, 146.83, 98.00]
+	var bass_fifths: Array[float] = [196.00, 164.81, 130.81, 146.83, 123.47, 164.81, 110.00, 146.83]
+	for b in range(8):
+		var bt: float = float(b) * 2.0
+		_add_synth_note(samples, sample_count, BGM_SAMPLE_RATE, bt + 0.00, 0.45, bass_roots[b], 0.14, 0.015, 1.9, 0.25, 0.0)
+		_add_synth_note(samples, sample_count, BGM_SAMPLE_RATE, bt + 0.75, 0.30, bass_fifths[b], 0.10, 0.015, 2.0, 0.22, 0.0)
+		_add_synth_note(samples, sample_count, BGM_SAMPLE_RATE, bt + 1.00, 0.45, bass_roots[b], 0.12, 0.015, 1.9, 0.25, 0.0)
+		_add_synth_note(samples, sample_count, BGM_SAMPLE_RATE, bt + 1.50, 0.38, bass_fifths[b], 0.11, 0.015, 1.8, 0.20, 0.0)
+
+	# 3) Catchy, Uplifting Marimba Lead Melody (8 bars, joyful question & answer phrasing!)
+	# Note freqs: C5=523.25, D5=587.33, E5=659.25, F5=698.46, G5=783.99, A5=880.0, B5=987.77, C6=1046.5
+	var melody: Array = [
+		# Bar 0 (C): cheerful greeting motif
+		[0.00, 0.38, 523.25], [0.25, 0.35, 659.25], [0.50, 0.45, 783.99], [1.00, 0.42, 659.25], [1.50, 0.42, 880.00], [1.75, 0.30, 783.99],
+		# Bar 1 (Am): gentle playful answer
+		[2.00, 0.45, 659.25], [2.50, 0.38, 523.25], [3.00, 0.45, 587.33], [3.50, 0.42, 659.25],
+		# Bar 2 (F): uplifting leap
+		[4.00, 0.40, 698.46], [4.25, 0.35, 783.99], [4.50, 0.48, 880.00], [5.00, 0.42, 783.99], [5.50, 0.42, 698.46],
+		# Bar 3 (G): smiling turnaround
+		[6.00, 0.42, 659.25], [6.50, 0.40, 587.33], [7.00, 0.55, 783.99], [7.50, 0.42, 587.33],
+		# Bar 4 (Em): bright B-section sparkle
+		[8.00, 0.38, 783.99], [8.25, 0.35, 880.00], [8.50, 0.48, 987.77], [9.00, 0.42, 783.99], [9.50, 0.42, 659.25],
+		# Bar 5 (Am): joyful bounce high C
+		[10.00, 0.42, 880.00], [10.50, 0.45, 1046.50], [11.00, 0.42, 880.00], [11.50, 0.42, 783.99],
+		# Bar 6 (Dm): warm stepwise descent
+		[12.00, 0.40, 698.46], [12.50, 0.38, 659.25], [13.00, 0.42, 587.33], [13.50, 0.42, 659.25],
+		# Bar 7 (G): playful cadence home
+		[14.00, 0.40, 783.99], [14.50, 0.38, 659.25], [15.00, 0.42, 587.33], [15.50, 0.42, 659.25]
+	]
+	for mn in melody:
+		_add_synth_note(samples, sample_count, BGM_SAMPLE_RATE, float(mn[0]), float(mn[1]), float(mn[2]), 0.145, 0.010, 2.2, 0.24, 0.05)
+
+	# 4) Delicate Bell Sparkles on key bar starts + Soft Wooden Click Pulse on off-beats
+	var bells: Array = [[0.0, 1046.5], [4.0, 1318.51], [8.0, 1567.98], [12.0, 1174.66]]
+	for bl in bells:
+		_add_synth_note(samples, sample_count, BGM_SAMPLE_RATE, float(bl[0]), 0.65, float(bl[1]), 0.055, 0.006, 2.8, 0.10, 0.0)
+
+	for step_i in range(32):
+		var t_beat: float = float(step_i) * 0.5 + 0.25
+		_add_synth_note(samples, sample_count, BGM_SAMPLE_RATE, t_beat, 0.045, 1480.0 if (step_i % 2 == 0) else 1240.0, 0.025, 0.003, 3.2, 0.0, 0.0)
+
+	var pcm := PackedByteArray()
+	pcm.resize(sample_count * 2)
+	for i in range(sample_count):
+		var s: int = int(clampf(samples[i], -1.0, 1.0) * 32767.0)
+		pcm.encode_s16(i * 2, s)
+
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = BGM_SAMPLE_RATE
+	wav.stereo = false
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = sample_count
+	wav.data = pcm
+	return wav
 
 
 func _make_melody(notes: Array) -> AudioStreamWAV:
@@ -145,8 +312,16 @@ func _play(key: String) -> void:
 	p.play()
 
 
+func _vibrate(ms: int) -> void:
+	if not SaveManager.haptics_enabled:
+		return
+	if OS.has_feature("android") or OS.has_feature("ios"):
+		Input.vibrate_handheld(ms)
+
+
 func play_tile_tap(slot_idx: int = 0) -> void:
 	_play("tile_%d" % (slot_idx % 6))
+	_vibrate(12)
 
 
 func play_footstep(step_idx: int = 0) -> void:
@@ -155,27 +330,56 @@ func play_footstep(step_idx: int = 0) -> void:
 
 func play_delete() -> void:
 	_play("delete")
+	_vibrate(10)
 
 
 func play_ui_click() -> void:
 	_play("click")
 
 
+func play_rotate() -> void:
+	_play("rotate")
+	_vibrate(10)
+
+
+func play_tick() -> void:
+	_play("tick")
+
+
+func play_hero_cheer() -> void:
+	_play("hero_cheer")
+	_vibrate(22)
+
+
 func play_hint() -> void:
 	_play("hint")
+	_vibrate(18)
+
+
+func play_buy() -> void:
+	_play("buy")
+	_vibrate(28)
+
+
+func play_achievement() -> void:
+	_play("achievement")
+	_vibrate(40)
 
 
 func play_wobble() -> void:
 	_play("wobble")
+	_vibrate(45)
 
 
 func play_bridge_success() -> void:
 	_play("success")
+	_vibrate(25)
 
 
 func play_combo(combo_level: int) -> void:
 	var cl: int = clampi(combo_level, 2, 5)
 	_play("combo_%d" % cl)
+	_vibrate(30)
 
 
 func play_bonus_coin() -> void:
@@ -184,6 +388,7 @@ func play_bonus_coin() -> void:
 
 func play_level_win() -> void:
 	_play("win")
+	_vibrate(45)
 
 
 func speak_tr(text: String) -> void:
@@ -194,5 +399,6 @@ func speak_tr(text: String) -> void:
 		_detect_tr_voice()
 	if _tr_voice_id == "":
 		return
+	_duck_timer = clampf(float(text.length()) * 0.085, 1.4, 4.5)
 	DisplayServer.tts_stop()
 	DisplayServer.tts_speak(text, _tr_voice_id, 90, 1.08, 0.95, 0, false)

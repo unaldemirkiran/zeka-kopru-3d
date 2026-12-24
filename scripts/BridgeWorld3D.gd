@@ -7,6 +7,9 @@ signal slot_tapped(slot_index: int)
 
 var theme: Dictionary = {}
 var character_id: String = "fox"
+var accessory_id: String = "none"
+var bridge_skin_id: String = "wood"
+var trail_id: String = "classic"
 var lowercase_mode: bool = false
 var gap_count: int = 2
 var letters: Array[String] = []
@@ -22,8 +25,8 @@ var _world_env: WorldEnvironment
 var _sky_mat: ProceduralSkyMaterial
 var _sun_light: DirectionalLight3D
 var _camera: Camera3D
-var _cam_target_pos: Vector3 = Vector3(0.0, 3.6, 9.2)
-var _cam_look_at: Vector3 = Vector3(0.0, 0.35, 0.0)
+var _cam_target_pos: Vector3 = Vector3(0.0, 3.4, 8.6)
+var _cam_look_at: Vector3 = Vector3(0.0, 0.30, 0.0)
 
 # Scene containers
 var _diorama_root: Node3D
@@ -37,6 +40,7 @@ var _flag_cloth: MeshInstance3D
 var _bridge_root: Node3D
 var _bonus_crystal: Node3D
 var _water_mesh: MeshInstance3D
+var _water_shader_mat: ShaderMaterial
 var _water_ripples: Array[MeshInstance3D] = []
 var _clouds: Array[Dictionary] = []
 var _sun_orb: Node3D
@@ -46,6 +50,19 @@ var _butterfly: Node3D
 var _stars_node: Node3D
 var _particles_root: Node3D
 var _particles: Array[Dictionary] = []
+var _weather_root: Node3D
+var _weather_items: Array[Dictionary] = []
+var _weather_mode: String = "none"
+
+# Interactive 3D Spatial Cube Showcase (BİLSEM)
+var _spatial_root: Node3D
+var _spatial_pivot: Node3D
+var _spatial_active: bool = false
+var _spatial_yaw: float = 0.62
+var _spatial_pitch: float = 0.48
+var _spatial_target_yaw: float = 0.62
+var _spatial_target_pitch: float = 0.48
+var _spatial_auto_spin: bool = true
 
 # Slot tracking
 var _slots: Array[Dictionary] = []
@@ -63,6 +80,9 @@ var _hero_wing_l: Node3D
 var _hero_wing_r: Node3D
 var _hero_eye_l: MeshInstance3D
 var _hero_eye_r: MeshInstance3D
+var _hero_accessory_root: Node3D
+var _hero_halo: Node3D
+var _hero_cape: Node3D
 var _hero_q_bubble: Node3D
 var _hero_state: String = "idle" # idle | curious | crossing | celebrate
 var _left_hero_pos: Vector3 = Vector3(-2.6, 0.0, 0.0)
@@ -105,6 +125,11 @@ func _ready() -> void:
 	_goal_root = Node3D.new()
 	_bridge_root = Node3D.new()
 	_particles_root = Node3D.new()
+	_weather_root = Node3D.new()
+	_spatial_root = Node3D.new()
+	_spatial_root.visible = false
+	_spatial_pivot = Node3D.new()
+	_spatial_root.add_child(_spatial_pivot)
 
 	_diorama_root.add_child(_left_island)
 	_diorama_root.add_child(_right_island)
@@ -112,6 +137,8 @@ func _ready() -> void:
 	_diorama_root.add_child(_goal_root)
 	_diorama_root.add_child(_bridge_root)
 	add_child(_particles_root)
+	add_child(_weather_root)
+	add_child(_spatial_root)
 
 	_rebuild_hero()
 	setup_bridge(2, false, {}, false)
@@ -291,19 +318,53 @@ func _build_water() -> void:
 	_water_mesh = MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(240.0, 190.0)
+	pm.subdivide_width = 24
+	pm.subdivide_depth = 24
 	_water_mesh.mesh = pm
 	_water_mesh.position = Vector3(0.0, -2.35, -60.0)
-	_water_mesh.material_override = _mat(theme["water_color"], 0.25, 0.05)
+
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode cull_back, specular_schlick_ggx;
+
+uniform vec4 shallow_col : source_color = vec4(0.12, 0.65, 0.88, 1.0);
+uniform vec4 deep_col : source_color = vec4(0.04, 0.45, 0.52, 1.0);
+uniform float wave_speed = 1.4;
+uniform float wave_amp = 0.08;
+uniform float surface_roughness = 0.22;
+
+void vertex() {
+	float w = sin(VERTEX.x * 0.42 + TIME * wave_speed) * cos(VERTEX.z * 0.36 + TIME * wave_speed * 0.85);
+	VERTEX.y += w * wave_amp;
+}
+
+void fragment() {
+	float dist = clamp(length(UV - vec2(0.5)) * 2.1, 0.0, 1.0);
+	float r1 = sin(UV.x * 64.0 + TIME * wave_speed * 1.5) * cos(UV.y * 54.0 - TIME * wave_speed * 1.1);
+	float r2 = sin((UV.x + UV.y) * 42.0 - TIME * wave_speed * 1.2);
+	float foam = smoothstep(0.76, 0.96, (r1 + r2) * 0.5) * 0.24;
+	vec3 col = mix(shallow_col.rgb, deep_col.rgb, dist * 0.62) + vec3(foam);
+	ALBEDO = col;
+	ROUGHNESS = surface_roughness;
+	METALLIC = 0.06;
+}
+"""
+	_water_shader_mat = ShaderMaterial.new()
+	_water_shader_mat.shader = sh
+	_water_shader_mat.set_shader_parameter("shallow_col", theme["water_color"])
+	_water_shader_mat.set_shader_parameter("deep_col", theme["water_deep"])
+	_water_mesh.material_override = _water_shader_mat
 	add_child(_water_mesh)
 
-	var rip_mat := _unlit_mat(Color(1.0, 1.0, 1.0, 0.42), true)
+	var rip_mat := _unlit_mat(Color(1.0, 1.0, 1.0, 0.34), true)
 	for i in range(12):
 		var rm := MeshInstance3D.new()
 		var bm := BoxMesh.new()
 		bm.size = Vector3(1.3 + float(i % 3) * 0.5, 0.03, 0.16)
 		rm.mesh = bm
 		rm.material_override = rip_mat
-		rm.position = Vector3(-9.5 + float(i) * 1.75, -2.31, -3.2 + float(i % 4) * 1.8)
+		rm.position = Vector3(-9.5 + float(i) * 1.75, -2.20, -3.2 + float(i % 4) * 1.8)
 		add_child(rm)
 		_water_ripples.append(rm)
 
@@ -317,8 +378,12 @@ func set_theme(new_theme: Dictionary) -> void:
 		_sky_mat.sky_horizon_color = theme["sky_horizon"]
 		_sky_mat.ground_horizon_color = theme["water_color"]
 		_sky_mat.ground_bottom_color = theme["water_deep"]
-	if _water_mesh != null:
-		_water_mesh.material_override = _mat(theme["water_color"], 0.22 if pt != "desert" else 0.78, 0.05)
+	if _water_shader_mat != null:
+		_water_shader_mat.set_shader_parameter("shallow_col", theme["water_color"])
+		_water_shader_mat.set_shader_parameter("deep_col", theme["water_deep"])
+		_water_shader_mat.set_shader_parameter("wave_speed", 0.25 if pt == "desert" else (1.9 if pt == "volcano" else 1.4))
+		_water_shader_mat.set_shader_parameter("wave_amp", 0.02 if pt == "desert" else 0.09)
+		_water_shader_mat.set_shader_parameter("surface_roughness", 0.82 if pt == "desert" else 0.20)
 	if _sun_orb != null:
 		(_sun_orb.get_child(0) as MeshInstance3D).material_override = _unlit_mat(theme["sun_color"])
 		_sun_rays.visible = (pt != "space")
@@ -332,11 +397,197 @@ func set_theme(new_theme: Dictionary) -> void:
 		_butterfly.visible = (pt in ["forest", "river", "meadow"])
 	if _world_env != null and _world_env.environment != null:
 		_world_env.environment.ambient_light_energy = 0.90 if pt in ["space", "volcano"] else 0.76
+	_rebuild_weather(pt)
 
 
 func set_character(char_id: String) -> void:
 	character_id = char_id
 	_rebuild_hero()
+
+
+func set_cosmetics(new_acc: String, new_bridge: String, new_trail: String) -> void:
+	accessory_id = new_acc
+	bridge_skin_id = new_bridge
+	trail_id = new_trail
+	_rebuild_hero_accessory()
+
+
+func is_spatial_active() -> bool:
+	return _spatial_active
+
+
+func show_spatial_cubes(voxels: Array, cols: int, rows: int) -> void:
+	_clear_children(_spatial_pivot)
+	_spatial_active = true
+	_spatial_root.visible = true
+	_diorama_root.visible = false
+	_spatial_yaw = 0.62
+	_spatial_pitch = 0.50
+	_spatial_target_yaw = 0.62
+	_spatial_target_pitch = 0.50
+	_spatial_auto_spin = true
+
+	var cube_sz: float = 0.92
+	var step: float = 0.98
+	var offset_x: float = float(cols - 1) * 0.5
+	var offset_z: float = float(rows - 1) * 0.5
+
+	# Pedestal base plate
+	var plate_w: float = float(cols) * step + 0.65
+	var plate_d: float = float(rows) * step + 0.65
+	var ped := MeshInstance3D.new()
+	var pbm := BoxMesh.new()
+	pbm.size = Vector3(plate_w, 0.24, plate_d)
+	ped.mesh = pbm
+	ped.position = Vector3(0.0, -0.14, 0.0)
+	ped.material_override = _mat(Color("#E2E8F0"), 0.55, 0.12)
+	_spatial_pivot.add_child(ped)
+
+	var trim := MeshInstance3D.new()
+	var tbm := BoxMesh.new()
+	tbm.size = Vector3(plate_w + 0.14, 0.10, plate_d + 0.14)
+	trim.mesh = tbm
+	trim.position = Vector3(0.0, -0.26, 0.0)
+	trim.material_override = _mat(Color("#20C997"), 0.35, 0.25)
+	_spatial_pivot.add_child(trim)
+
+	# Subtle grid cell tiles on top of pedestal so footprints are unmistakable
+	var cell_mat := _mat(Color("#CBD5E1"), 0.72, 0.0)
+	for gx in range(cols):
+		for gz in range(rows):
+			var tile := MeshInstance3D.new()
+			var tlm := BoxMesh.new()
+			tlm.size = Vector3(0.84, 0.03, 0.84)
+			tile.mesh = tlm
+			tile.position = Vector3((float(gx) - offset_x) * step, -0.01, (float(gz) - offset_z) * step)
+			tile.material_override = cell_mat
+			_spatial_pivot.add_child(tile)
+
+	# Distinct vibrant colors per height layer (y = 0..3)
+	var layer_colors: Array[Color] = [
+		Color("#FF7675"),  # Layer 1: Coral
+		Color("#4DABF7"),  # Layer 2: Sky Blue
+		Color("#51CF66"),  # Layer 3: Emerald
+		Color("#FFD43B")   # Layer 4: Sun Gold
+	]
+	var max_y: int = 0
+	for v in voxels:
+		var vi: Vector3i = v
+		if vi.y > max_y:
+			max_y = vi.y
+		var col: Color = layer_colors[vi.y % layer_colors.size()]
+		var cube := MeshInstance3D.new()
+		var cm := BoxMesh.new()
+		cm.size = Vector3(cube_sz, cube_sz, cube_sz)
+		cube.mesh = cm
+		cube.position = Vector3(
+			(float(vi.x) - offset_x) * step,
+			float(vi.y) * step + cube_sz * 0.5,
+			(float(vi.z) - offset_z) * step
+		)
+		cube.material_override = _mat(col, 0.34, 0.08)
+		_spatial_pivot.add_child(cube)
+
+		# Crisp top highlight bevel cap on each cube for visual separation
+		var cap := MeshInstance3D.new()
+		var capm := BoxMesh.new()
+		capm.size = Vector3(cube_sz * 0.78, 0.05, cube_sz * 0.78)
+		cap.mesh = capm
+		cap.position = Vector3(0.0, cube_sz * 0.5 + 0.015, 0.0)
+		cap.material_override = _mat(col.lightened(0.24), 0.25, 0.05)
+		cube.add_child(cap)
+
+	var center_y: float = float(max_y + 1) * step * 0.42
+	_spatial_root.position = Vector3(0.0, 0.15 - center_y * 0.35, 0.0)
+	_cam_target_pos = Vector3(0.0, 2.35, 6.2 + float(maxi(cols, rows) - 2) * 1.15)
+	_cam_look_at = Vector3(0.0, 0.55, 0.0)
+	_spawn_sparkles(Vector3(0.0, 1.0, 0.0), 14, _get_active_trail_colors())
+
+
+func hide_spatial_cubes(with_burst: bool = false) -> void:
+	if _spatial_active and with_burst:
+		_spawn_confetti(Vector3(0.0, 1.2, 0.0), 26)
+	_spatial_active = false
+	_spatial_root.visible = false
+	_diorama_root.visible = true
+	var cam_z: float = 8.1 + float(max(0, gap_count - 2)) * 1.12
+	var cam_y: float = 3.0 + float(max(0, gap_count - 2)) * 0.24
+	_cam_target_pos = Vector3(0.0, cam_y, cam_z)
+	_cam_look_at = Vector3(0.0, 0.22, 0.0)
+
+
+func rotate_spatial_cubes(drag_delta: Vector2) -> void:
+	if not _spatial_active:
+		return
+	_spatial_auto_spin = false
+	_spatial_target_yaw += drag_delta.x * 0.012
+	_spatial_target_pitch = clampf(_spatial_target_pitch + drag_delta.y * 0.010, 0.12, 1.48)
+
+
+func snap_spatial_view(view_mode: String) -> void:
+	if not _spatial_active:
+		return
+	_spatial_auto_spin = false
+	match view_mode:
+		"top":
+			_spatial_target_yaw = 0.0
+			_spatial_target_pitch = 1.48
+		"rotate90":
+			_spatial_target_yaw += PI * 0.5
+			if _spatial_target_pitch > 1.2:
+				_spatial_target_pitch = 0.50
+		_: # "iso"
+			_spatial_target_yaw = 0.62
+			_spatial_target_pitch = 0.50
+			_spatial_auto_spin = true
+
+
+func _rebuild_weather(prop_type: String) -> void:
+	_clear_children(_weather_root)
+	_weather_items.clear()
+	_weather_mode = prop_type
+	var count: int = 20
+	var col_pool: Array[Color]
+	var sz: Vector3 = Vector3(0.11, 0.11, 0.11)
+	match prop_type:
+		"snow":
+			col_pool = [Color("#FFFFFF"), Color("#E7F5FF")]
+			sz = Vector3(0.12, 0.12, 0.12)
+		"volcano":
+			col_pool = [Color("#FF6B35"), Color("#FFD43B"), Color("#FA5252")]
+			sz = Vector3(0.10, 0.10, 0.10)
+		"space":
+			col_pool = [Color("#FFF3BF"), Color("#A5F3FC"), Color("#D0BFFF")]
+			sz = Vector3(0.09, 0.09, 0.09)
+		"crystal", "champion":
+			col_pool = [Color("#FFE066"), Color("#63E6BE"), Color("#FFFFFF")]
+			sz = Vector3(0.11, 0.11, 0.11)
+		"meadow", "forest":
+			col_pool = [Color("#FFD166"), Color("#FF85A1"), Color("#B2F2BB")]
+			sz = Vector3(0.13, 0.04, 0.10)
+		_:
+			count = 10
+			col_pool = [Color(1.0, 1.0, 1.0, 0.55)]
+			sz = Vector3(0.09, 0.09, 0.09)
+
+	for i in range(count):
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = sz * randf_range(0.75, 1.35)
+		mi.mesh = bm
+		mi.material_override = _unlit_mat(col_pool[i % col_pool.size()], true)
+		mi.position = Vector3(randf_range(-9.0, 9.0), randf_range(-1.0, 7.5), randf_range(-7.5, 3.0))
+		_weather_root.add_child(mi)
+		_weather_items.append({
+			"node": mi,
+			"speed": randf_range(0.45, 1.25),
+			"phase": randf_range(0.0, TAU),
+			"drift": randf_range(0.3, 0.9)
+		})
+
+
+func _get_active_trail_colors() -> Array[Color]:
+	return ShopData.get_trail_colors(trail_id)
 
 
 func set_lowercase_mode(is_lower: bool) -> void:
@@ -382,8 +633,12 @@ func setup_bridge(new_gap_count: int, final_bridge: bool, new_locked_slots: Dict
 	_right_hero_pos = Vector3(_cliff_edge_x + 1.0, _deck_y, 0.0)
 
 	# Keep full 2..9 letter bridge + both islands + character + goal crisply framed in portrait mobile!
-	var cam_z: float = 8.6 + float(max(0, gap_count - 2)) * 1.15
-	var cam_y: float = 3.2 + float(max(0, gap_count - 2)) * 0.25
+	_spatial_active = false
+	if _spatial_root != null:
+		_spatial_root.visible = false
+	_diorama_root.visible = true
+	var cam_z: float = 8.1 + float(max(0, gap_count - 2)) * 1.12
+	var cam_y: float = 3.0 + float(max(0, gap_count - 2)) * 0.24
 	_cam_target_pos = Vector3(0.0, cam_y, cam_z)
 	_cam_look_at = Vector3(0.0, 0.22, 0.0)
 
@@ -423,7 +678,7 @@ func set_slot_letters(new_slot_letters: Array[String], changed_idx: int = -1, ad
 		if i == changed_idx and added and has_ch:
 			s["scale_cur"] = 0.28
 			s["glow"] = 1.0
-			_spawn_sparkles(s["base_pos"] + Vector3(0.0, 0.45, 0.0), 10, [Color("#FFE066"), Color("#FFFFFF"), Color("#7CE063")])
+			_spawn_sparkles(s["base_pos"] + Vector3(0.0, 0.45, 0.0), 10, _get_active_trail_colors())
 
 	if _hero_state == "curious":
 		_hero_state = "idle"
@@ -442,6 +697,8 @@ func trigger_wobble() -> void:
 
 
 func trigger_crossing(on_step: Callable, on_done: Callable, is_combo_boost: bool = false) -> void:
+	if _spatial_active:
+		hide_spatial_cubes(true)
 	_on_step_cb = on_step
 	_on_cross_done_cb = on_done
 	_hero_state = "crossing"
@@ -485,7 +742,7 @@ func trigger_pan_next(on_done: Callable) -> void:
 
 
 func handle_screen_tap(screen_pos: Vector2) -> void:
-	if _camera == null or _hero_state != "idle":
+	if _spatial_active or _camera == null or _hero_state != "idle":
 		return
 	var from: Vector3 = _camera.project_ray_origin(screen_pos)
 	var dir: Vector3 = _camera.project_ray_normal(screen_pos)
@@ -867,8 +1124,10 @@ func _rebuild_bridge_slots() -> void:
 	_slots.clear()
 	_bonus_crystal = null
 
-	# Two catenary bridge ropes
-	var rope_mat := _mat(Color("#FFD166") if is_bonus_bridge else Color("#C7925E"), 0.65 if is_bonus_bridge else 0.88, 0.2 if is_bonus_bridge else 0.0)
+	# Two catenary bridge ropes (tinted by active Bridge Skin)
+	var bskin: Dictionary = ShopData.get_bridge_skin(bridge_skin_id)
+	var rope_col: Color = Color("#FFD166") if is_bonus_bridge else bskin.get("rope", Color("#C7925E"))
+	var rope_mat := _mat(rope_col, 0.55 if is_bonus_bridge else 0.78, 0.25 if is_bonus_bridge else float(bskin.get("metallic", 0.0)))
 	var left_x: float = -_cliff_edge_x
 	var right_x: float = _cliff_edge_x
 	for rz in [-0.72, 0.72]:
@@ -951,8 +1210,16 @@ func _rebuild_bridge_slots() -> void:
 		plank.visible = is_pre_locked
 		slot_root.add_child(plank)
 
-		var top_col: Color = Color("#FFE066") if is_pre_locked else Color("#F7BE60")
-		var base_col: Color = Color("#B8860B") if is_pre_locked else Color("#B06A1E")
+		var skin_top: Color = bskin.get("top", Color("#F7BE60"))
+		var skin_base: Color = bskin.get("base", Color("#B06A1E"))
+		if bool(bskin.get("rainbow", false)):
+			var rb_cols: Array[Color] = [Color("#FF6B6B"), Color("#FFA94D"), Color("#FFD43B"), Color("#51CF66"), Color("#4DABF7"), Color("#B197FC")]
+			skin_top = rb_cols[i % rb_cols.size()]
+			skin_base = skin_top.darkened(0.28)
+		var top_col: Color = Color("#FFE066") if is_pre_locked else skin_top
+		var base_col: Color = Color("#B8860B") if is_pre_locked else skin_base
+		var rough_v: float = 0.36 if is_pre_locked else float(bskin.get("roughness", 0.52))
+		var metal_v: float = 0.35 if is_pre_locked else float(bskin.get("metallic", 0.05))
 		if _slot_tints.has(i):
 			top_col = _slot_tints[i]
 			base_col = top_col.darkened(0.28)
@@ -962,7 +1229,7 @@ func _rebuild_bridge_slots() -> void:
 		pbm.size = Vector3(_plank_w, 0.30, 1.24)
 		plank_base.mesh = pbm
 		plank_base.position.y = -0.06
-		plank_base.material_override = _mat(base_col, 0.58 if is_pre_locked else 0.72, 0.3 if is_pre_locked else 0.0)
+		plank_base.material_override = _mat(base_col, minf(0.9, rough_v + 0.18), metal_v * 0.8)
 		plank.add_child(plank_base)
 
 		var plank_top := MeshInstance3D.new()
@@ -970,7 +1237,7 @@ func _rebuild_bridge_slots() -> void:
 		ptm.size = Vector3(_plank_w - 0.04, 0.16, 1.16)
 		plank_top.mesh = ptm
 		plank_top.position.y = 0.09
-		plank_top.material_override = _mat(top_col, 0.36 if is_pre_locked else 0.52, 0.35 if is_pre_locked else 0.05)
+		plank_top.material_override = _mat(top_col, rough_v, metal_v)
 		plank.add_child(plank_top)
 
 		var bolt_mat := _mat(Color("#FFFFFF") if is_pre_locked else Color("#8D5524"), 0.35, 0.45)
@@ -1086,6 +1353,93 @@ func _rebuild_hero() -> void:
 	_hero_q_bubble.add_child(ql)
 	_hero_q_bubble.visible = false
 	_hero_root.add_child(_hero_q_bubble)
+	_rebuild_hero_accessory()
+
+
+func _get_hero_head_y() -> float:
+	match character_id:
+		"owl": return 1.26
+		"penguin": return 1.18
+		"robot": return 1.44
+		"dragon": return 1.48
+		"panda": return 1.50
+		_: return 1.44
+
+
+func _rebuild_hero_accessory() -> void:
+	if _hero_root == null:
+		return
+	if _hero_accessory_root != null:
+		_hero_accessory_root.queue_free()
+	_hero_halo = null
+	_hero_cape = null
+	_hero_accessory_root = Node3D.new()
+	_hero_root.add_child(_hero_accessory_root)
+
+	var hy: float = _get_hero_head_y()
+	match accessory_id:
+		"crown":
+			var gold := _mat(Color("#FFD43B"), 0.22, 0.72)
+			var ruby := _unlit_mat(Color("#FF595E"))
+			_add_cyl(_hero_accessory_root, Vector3(0, hy + 0.05, 0), 0.26, 0.23, 0.16, gold)
+			for i in range(4):
+				var a: float = TAU * float(i) / 4.0 + PI * 0.25
+				_add_cone(_hero_accessory_root, Vector3(cos(a) * 0.20, hy + 0.20, sin(a) * 0.20), 0.08, 0.18, gold)
+			_add_sphere(_hero_accessory_root, Vector3(0, hy + 0.08, 0.24), Vector3(0.06, 0.06, 0.05), ruby)
+		"wizard":
+			var purp := _mat(Color("#5F3DC4"), 0.55, 0.08)
+			var gold := _unlit_mat(Color("#FFE066"))
+			_add_cyl(_hero_accessory_root, Vector3(0, hy + 0.02, 0), 0.44, 0.44, 0.06, purp)
+			_add_cyl(_hero_accessory_root, Vector3(0, hy + 0.08, 0), 0.27, 0.28, 0.08, gold)
+			_add_cone(_hero_accessory_root, Vector3(0, hy + 0.36, 0), 0.27, 0.56, purp)
+		"glasses":
+			var ey: float = 0.96 if character_id == "owl" else (1.06 if character_id == "penguin" else 1.12)
+			var ez: float = 0.41 if character_id == "dragon" else 0.38
+			var frame := _mat(Color("#1F2D3D"), 0.3, 0.35)
+			var lens := _unlit_mat(Color("#4DABF7"))
+			for sx in [-0.16, 0.16]:
+				var fr := MeshInstance3D.new()
+				var fm := BoxMesh.new(); fm.size = Vector3(0.22, 0.14, 0.05)
+				fr.mesh = fm; fr.position = Vector3(sx, ey, ez); fr.material_override = frame
+				_hero_accessory_root.add_child(fr)
+				var ln := MeshInstance3D.new()
+				var lm := BoxMesh.new(); lm.size = Vector3(0.17, 0.09, 0.06)
+				ln.mesh = lm; ln.position = Vector3(sx, ey, ez + 0.01); ln.material_override = lens
+				_hero_accessory_root.add_child(ln)
+			var bridge := MeshInstance3D.new()
+			var brm := BoxMesh.new(); brm.size = Vector3(0.12, 0.04, 0.05)
+			bridge.mesh = brm; bridge.position = Vector3(0, ey + 0.02, ez); bridge.material_override = frame
+			_hero_accessory_root.add_child(bridge)
+		"cape":
+			_hero_cape = Node3D.new()
+			_hero_cape.position = Vector3(0, 0.78, -0.26)
+			var cm := MeshInstance3D.new()
+			var cbm := BoxMesh.new(); cbm.size = Vector3(0.68, 0.74, 0.08)
+			cm.mesh = cbm; cm.position = Vector3(0, -0.34, -0.10); cm.rotation_degrees = Vector3(16.0, 0.0, 0.0)
+			cm.material_override = _mat(Color("#E03131"), 0.55, 0.05)
+			_hero_cape.add_child(cm)
+			_hero_accessory_root.add_child(_hero_cape)
+		"grad_cap":
+			var navy := _mat(Color("#1E293B"), 0.55, 0.05)
+			var gold := _unlit_mat(Color("#FFD43B"))
+			_add_cyl(_hero_accessory_root, Vector3(0, hy + 0.04, 0), 0.26, 0.28, 0.14, navy)
+			var board := MeshInstance3D.new()
+			var bm := BoxMesh.new(); bm.size = Vector3(0.64, 0.06, 0.64)
+			board.mesh = bm; board.position = Vector3(0, hy + 0.14, 0); board.rotation_degrees = Vector3(0, 45, 0)
+			board.material_override = navy
+			_hero_accessory_root.add_child(board)
+			_add_cyl(_hero_accessory_root, Vector3(0.28, hy + 0.02, 0.14), 0.03, 0.03, 0.24, gold)
+		"halo":
+			_hero_halo = Node3D.new()
+			_hero_halo.position = Vector3(0, hy + 0.34, 0)
+			var hm := MeshInstance3D.new()
+			var tm := TorusMesh.new()
+			tm.inner_radius = 0.24
+			tm.outer_radius = 0.33
+			hm.mesh = tm
+			hm.material_override = _unlit_mat(Color("#FFE066"))
+			_hero_halo.add_child(hm)
+			_hero_accessory_root.add_child(_hero_halo)
 
 
 func _build_fox(root: Node3D) -> void:
@@ -1351,6 +1705,38 @@ func _process(delta: float) -> void:
 		(_butterfly.get_child(0) as Node3D).rotation.z = flap
 		(_butterfly.get_child(1) as Node3D).rotation.z = -flap
 
+	# Ambient weather drift
+	for w in _weather_items:
+		var wn: MeshInstance3D = w["node"]
+		var spd: float = float(w["speed"])
+		var ph: float = float(w["phase"])
+		if _weather_mode == "volcano":
+			wn.position.y += spd * 1.4 * dt
+			wn.position.x += sin(_time * 2.2 + ph) * 0.4 * dt
+			if wn.position.y > 7.5:
+				wn.position.y = -1.6
+		elif _weather_mode == "space":
+			wn.rotation += Vector3(0.6, 0.9, 0.3) * dt
+			wn.position.x += spd * 0.35 * dt
+			if wn.position.x > 9.5:
+				wn.position.x = -9.5
+		else:
+			wn.position.y -= spd * 0.95 * dt
+			wn.position.x += sin(_time * 1.4 + ph) * float(w["drift"]) * dt
+			wn.rotation.z += dt * 1.2
+			if wn.position.y < -1.8:
+				wn.position.y = 7.4
+				wn.position.x = randf_range(-9.0, 9.0)
+
+	# Interactive 3D Spatial Cube rotation
+	if _spatial_active and _spatial_pivot != null:
+		if _spatial_auto_spin:
+			_spatial_target_yaw += dt * 0.35
+		_spatial_yaw = lerpf(_spatial_yaw, _spatial_target_yaw, minf(1.0, dt * 10.0))
+		_spatial_pitch = lerpf(_spatial_pitch, _spatial_target_pitch, minf(1.0, dt * 10.0))
+		_spatial_pivot.rotation = Vector3(_spatial_pitch, _spatial_yaw, 0.0)
+		_spatial_pivot.position.y = sin(_time * 2.2) * 0.06
+
 	if _bonus_crystal != null and _bonus_crystal.visible:
 		_bonus_crystal.position.y = 2.35 + sin(_time * 3.8) * 0.22
 		(_bonus_crystal.get_child(0) as Node3D).rotation.y += dt * 2.4
@@ -1375,8 +1761,15 @@ func _process(delta: float) -> void:
 			for i in range(_slots.size()):
 				var s: Dictionary = _slots[i]
 				if str(s["letter"]) != "" and not bool(s["locked"]) and not bool(s["pre_locked"]):
-					var tc: Color = _slot_tints[i] if _slot_tints.has(i) else Color("#F7BE60")
-					var bc: Color = tc.darkened(0.28) if _slot_tints.has(i) else Color("#B06A1E")
+					var bsk: Dictionary = ShopData.get_bridge_skin(bridge_skin_id)
+					var sk_top: Color = bsk.get("top", Color("#F7BE60"))
+					var sk_base: Color = bsk.get("base", Color("#B06A1E"))
+					if bool(bsk.get("rainbow", false)):
+						var rbs: Array[Color] = [Color("#FF6B6B"), Color("#FFA94D"), Color("#FFD43B"), Color("#51CF66"), Color("#4DABF7"), Color("#B197FC")]
+						sk_top = rbs[i % rbs.size()]
+						sk_base = sk_top.darkened(0.28)
+					var tc: Color = _slot_tints[i] if _slot_tints.has(i) else sk_top
+					var bc: Color = tc.darkened(0.28) if _slot_tints.has(i) else sk_base
 					_set_plank_tint(s, tc, bc)
 
 	for i in range(_slots.size()):
@@ -1452,6 +1845,11 @@ func _update_hero_anim(dt: float) -> void:
 		var eb: float = sin(_time * 6.0) * 0.10
 		_hero_ear_l.rotation.x = eb
 		_hero_ear_r.rotation.x = -eb
+	if _hero_halo != null:
+		_hero_halo.position.y = _get_hero_head_y() + 0.34 + sin(_time * 4.0) * 0.06
+		_hero_halo.rotation.y += dt * 1.6
+	if _hero_cape != null:
+		_hero_cape.rotation.x = sin(_time * (14.0 if _hero_state == "crossing" else 4.0)) * 0.14
 
 	var blink: bool = fmod(_time, 3.8) > 3.65
 	if _hero_eye_l != null and _hero_eye_r != null:
@@ -1475,7 +1873,7 @@ func _update_hero_anim(dt: float) -> void:
 		if seg_idx > 0 and seg_idx <= _slots.size() and _last_stepped_plank < seg_idx - 1:
 			_last_stepped_plank = seg_idx - 1
 			_slots[_last_stepped_plank]["dip"] = 0.24
-			_spawn_sparkles(_slots[_last_stepped_plank]["base_pos"] + Vector3(0, 0.25, 0), 6, [Color("#FFE066"), Color("#FFFFFF")])
+			_spawn_sparkles(_slots[_last_stepped_plank]["base_pos"] + Vector3(0, 0.25, 0), 7, _get_active_trail_colors())
 			if _on_step_cb.is_valid():
 				_on_step_cb.call(_last_stepped_plank)
 

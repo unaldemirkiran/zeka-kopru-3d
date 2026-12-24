@@ -3,11 +3,14 @@
 .import/
 *.translation
 
-# Build outputs / Android binaries (upload APKs via GitHub Releases instead)
+# Build outputs / Android binaries & signing keys (NEVER commit keystores!)
 build/
+android/
 *.apk
 *.apk.idsig
 *.aab
+*.keystore
+*.jks
 
 # Temp / OS files
 *.tmp

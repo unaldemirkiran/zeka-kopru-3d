@@ -19,19 +19,32 @@ const PRAISE_WORDS: Array[String] = [
 ]
 
 const ACADEMY_CARDS: Array[Dictionary] = [
-	{"id": "logic", "icon": "🧠", "name": "Mantık & Zeka", "max_stars": 180, "color": "#0CA678", "tint": "#E6FCF5"},
-	{"id": "math", "icon": "🔢", "name": "Matematik", "max_stars": 180, "color": "#1C7ED6", "tint": "#E7F5FF"},
-	{"id": "word", "icon": "📝", "name": "Türkçe Kelime", "max_stars": 180, "color": "#F08C00", "tint": "#FFF4E6"},
-	{"id": "preschool", "icon": "🧸", "name": "Okul Öncesi", "max_stars": 60, "color": "#E64980", "tint": "#FFF0F6"}
+	{"id": "preschool", "icon": "🧸", "name": "Okul Öncesi", "desc": "4–6 Yaş • Renk, Şekil & Sayı", "max_stars": 60, "color": "#FF5D8F", "dark": "#C2255C", "tint": "#FFF0F6", "sky_top": "#FF6B9D", "sky_hor": "#FFE3EC", "bg": "#FFF6F9", "grass": "#69DB7C"},
+	{"id": "logic", "icon": "🧠", "name": "Mantık & Zeka", "desc": "3D Küp, Sudoku & Bilmece", "max_stars": 180, "color": "#12B886", "dark": "#087F5B", "tint": "#E6FCF5", "sky_top": "#12B886", "sky_hor": "#C3FAE8", "bg": "#EDF9F6", "grass": "#51CF66"},
+	{"id": "math", "icon": "🔢", "name": "Matematik", "desc": "4 İşlem & Hızlı Hesap", "max_stars": 180, "color": "#228BE6", "dark": "#1864AB", "tint": "#E7F5FF", "sky_top": "#228BE6", "sky_hor": "#D0EBFF", "bg": "#EFF7FF", "grass": "#63E6BE"},
+	{"id": "word", "icon": "📝", "name": "Türkçe Kelime", "desc": "44.500+ Kelime Köprüsü", "max_stars": 180, "color": "#FF922B", "dark": "#D9480F", "tint": "#FFF4E6", "sky_top": "#FF922B", "sky_hor": "#FFE8CC", "bg": "#FFF9F0", "grass": "#8CE99A"}
+]
+
+const HERO_GREETINGS: Array[String] = [
+	"Merhaba! Bugün hangi maceraya çıkalım? ✨",
+	"Harikasın! Haydi yeni yıldızlar toplayalım! ⭐",
+	"Seninle köprü kurmak çok eğlenceli! 🌉",
+	"Dokunduğun için teşekkürler! Hazır mısın? 🎉",
+	"Bugün süper zekice bir gün olacak! 🧠",
+	"Birlikte her bulmacayı çözebiliriz! 💪"
 ]
 
 # Subject & Session State
 var active_subject: String = "logic"   # "logic" | "math" | "word" | "preschool"
 var is_endless: bool = false
 var is_daily: bool = false
+var is_blitz: bool = false
+var is_adaptive: bool = false
+var is_spatial_session: bool = false
 var is_bonus_bridge: bool = false
 var current_world: Dictionary = {}
 var current_level: Dictionary = {}
+var _adaptive_skill_meta: Dictionary = {}
 var bridge_index: int = 0
 var gap_count: int = 2
 var slot_letters: Array[String] = []
@@ -41,14 +54,20 @@ var slot_to_tile_id: Dictionary = {}
 var used_words_session: Dictionary = {}
 var level_words_built: Array[String] = []
 var hints_used_in_level: int = 0
+var mistakes_in_level: int = 0
 var current_hint: Dictionary = {}
 var tile_bank: Array[Dictionary] = []
 var is_busy: bool = false
 var endless_streak: int = 0
+var blitz_time_left: float = 60.0
+var blitz_solved: int = 0
+var blitz_last_sec: int = 60
 var combo_count: int = 0
 var session_score: int = 0
 var session_coins: int = 0
 var banner_timer: float = 0.0
+var _toast_timer: float = 0.0
+var _drag_active: bool = false
 
 # Math State
 var current_math_problem: Dictionary = {}
@@ -80,29 +99,60 @@ var _safe_pad_top: int = 0
 var _safe_pad_bottom: int = 0
 var _home_screen: Control
 var _game_screen: Control
-var _home_rank_lbl: Label
+var _home_page: String = "hub" # "hub" | "academy"
+var _home_bg_rect: ColorRect
+var _home_top_sky: ColorRect
+var _home_back_btn: Button
+var _home_profile_btn: Button
+var _home_stars_pill: PanelContainer
 var _home_stars_lbl: Label
-var _home_coins_lbl: Label
-var _home_char_lbl: Label
+var _home_coins_btn: Button
+var _home_bgm_btn: Button
 var _home_voice_btn: Button
 var _home_sound_btn: Button
+
+var _hub_view: VBoxContainer
+var _home_hero_3d: HomeHero3D
+var _hero_speech_lbl: Label
+var _hero_greet_idx: int = 0
 var _academy_grid: GridContainer
+
+var _academy_scroll: ScrollContainer
+var _academy_body: VBoxContainer
+var _acad_banner_card: PanelContainer
+var _acad_icon_lbl: Label
+var _acad_title_lbl: Label
+var _acad_sub_lbl: Label
+var _acad_progress_bar: ProgressBar
+var _acad_stars_lbl: Label
 var _mode_panel: PanelContainer
 var _tab_mode_a_btn: Button
 var _tab_mode_b_btn: Button
 var _mode_hint_lbl: Label
 var _quick_play_btn: Button
+var _modes_row: HBoxContainer
 var _endless_btn: Button
 var _endless_best_lbl: Label
 var _daily_btn: Button
 var _daily_title_lbl: Label
 var _daily_sub_lbl: Label
+var _special_row: HBoxContainer
+var _spatial_btn: Button
+var _blitz_btn: Button
+var _blitz_best_lbl: Label
 var _sec_title_lbl: Label
 var _sec_sub_lbl: Label
 var _tier_panel: PanelContainer
 var _tier_btns: Dictionary = {}
 var _worlds_vbox: VBoxContainer
 var _wb_btn: Button
+var _ach_nav_btn: Button
+var _blitz_timer_lbl: Label
+var _extra_modals: ExtraModals
+var _toast_panel: PanelContainer
+var _toast_lbl: Label
+var _win_share_btn: Button
+var _ui_pulse_time: float = 0.0
 
 var _stage_holder: Control
 var _hud_title_lbl: Label
@@ -144,10 +194,6 @@ var _win_list_title_lbl: Label
 var _win_words_flow: HFlowContainer
 var _win_next_btn: Button
 
-var _modal_wordbook: Control
-var _wb_summary_lbl: Label
-var _wb_content_vbox: VBoxContainer
-
 var _modal_chars: Control
 var _chars_grid: GridContainer
 
@@ -158,22 +204,79 @@ func _ready() -> void:
 	_build_home_screen()
 	_build_game_screen()
 	_build_win_modal()
-	_build_wordbook_modal()
 	_build_chars_modal()
+	_extra_modals = ExtraModals.new()
+	_extra_modals.setup(_font_bold)
+	add_child(_extra_modals)
+	_extra_modals.cosmetics_changed.connect(_on_cosmetics_changed)
+	_extra_modals.profile_changed.connect(_on_profile_changed)
+	_extra_modals.adaptive_training_requested.connect(_on_adaptive_training_requested)
+	_extra_modals.achievements_unlocked.connect(_show_achievement_toast_list)
+	_build_achievement_toast()
+	_sync_world_cosmetics()
 	_show_screen("home")
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if _extra_modals != null and _extra_modals.is_any_open():
+			_extra_modals.close_all()
+			SoundFX.play_ui_click()
+		elif _modal_win != null and _modal_win.visible:
+			_modal_win.visible = false
+			_show_screen("home")
+			SoundFX.play_ui_click()
+		elif _modal_chars != null and _modal_chars.visible:
+			_modal_chars.visible = false
+			SoundFX.play_ui_click()
+		elif _game_screen != null and _game_screen.visible:
+			is_blitz = false
+			_show_screen("home")
+			SoundFX.play_ui_click()
+		elif _home_page == "academy":
+			_home_page = "hub"
+			_render_home()
+			SoundFX.play_ui_click()
+		else:
+			get_tree().quit()
+
+
 func _process(delta: float) -> void:
+	_ui_pulse_time += delta
+	if _home_screen != null and _home_screen.visible and _quick_play_btn != null and _home_page == "academy":
+		var glow_s: float = 1.0 + sin(_ui_pulse_time * 3.4) * 0.014
+		_quick_play_btn.pivot_offset = _quick_play_btn.size * 0.5
+		_quick_play_btn.scale = Vector2(glow_s, glow_s)
+
 	if banner_timer > 0.0:
 		banner_timer -= delta
 		if banner_timer <= 0.0 and _banner_panel != null:
 			_banner_panel.visible = false
 
+	if _toast_timer > 0.0:
+		_toast_timer -= delta
+		if _toast_timer <= 0.0 and _toast_panel != null:
+			_toast_panel.visible = false
+
+	if is_blitz and _game_screen != null and _game_screen.visible and not _modal_win.visible:
+		blitz_time_left = maxf(0.0, blitz_time_left - delta)
+		var sec_i: int = int(ceil(blitz_time_left))
+		if sec_i != blitz_last_sec:
+			blitz_last_sec = sec_i
+			if sec_i <= 5 and sec_i > 0:
+				SoundFX.play_tick()
+		if _blitz_timer_lbl != null:
+			_blitz_timer_lbl.text = "⚡ %02d sn  •  ✓ %d" % [sec_i, blitz_solved]
+			var col: Color = Color("#E03131") if sec_i <= 7 else (Color("#E8590C") if sec_i <= 15 else Color("#0B7285"))
+			_blitz_timer_lbl.add_theme_color_override("font_color", col)
+		if blitz_time_left <= 0.0:
+			_finish_blitz()
+
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if _game_screen == null or not _game_screen.visible or is_busy:
 		return
-	if _modal_win.visible or _modal_wordbook.visible or _modal_chars.visible:
+	if _modal_win.visible or _modal_chars.visible or (_extra_modals != null and _extra_modals.is_any_open()):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if active_subject == "word":
@@ -288,22 +391,22 @@ func _make_3d_button(text: String, bg: Color, bottom: Color, text_col: Color, fo
 	return b
 
 
-# ==================== HOME SCREEN (LogicLike Academy Hub) ====================
+# ==================== HOME SCREEN (Clean 2-Stage Hub & Academy View) ====================
 func _build_home_screen() -> void:
 	_home_screen = Control.new()
 	_home_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_home_screen)
 
-	var bg := ColorRect.new()
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color("#EDF7FA")
-	_home_screen.add_child(bg)
+	_home_bg_rect = ColorRect.new()
+	_home_bg_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_home_bg_rect.color = Color("#EDF9F6")
+	_home_screen.add_child(_home_bg_rect)
 
-	var top_sky := ColorRect.new()
-	top_sky.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_sky.offset_bottom = 265
-	top_sky.color = Color("#0CA678")
-	_home_screen.add_child(top_sky)
+	_home_top_sky = ColorRect.new()
+	_home_top_sky.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_home_top_sky.offset_bottom = 250
+	_home_top_sky.color = Color("#12B886")
+	_home_screen.add_child(_home_top_sky)
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -314,117 +417,220 @@ func _build_home_screen() -> void:
 	_home_screen.add_child(margin)
 
 	var root_vbox := VBoxContainer.new()
-	root_vbox.add_theme_constant_override("separation", 8)
+	root_vbox.add_theme_constant_override("separation", 10)
 	margin.add_child(root_vbox)
 
-	# Header bar: Brain Rank | Stars | Coins | Voice | Sound
+	# Compact Clean Header Bar
 	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 5)
+	header.add_theme_constant_override("separation", 6)
 	root_vbox.add_child(header)
 
-	var rank_pill := PanelContainer.new()
-	rank_pill.add_theme_stylebox_override("panel", _style_box(Color(1, 1, 1, 0.95), 99, Color(0, 0, 0, 0), 0, 0, 0.10))
-	_home_rank_lbl = Label.new()
-	_home_rank_lbl.text = "🌱 Kaşif"
-	_home_rank_lbl.add_theme_font_size_override("font_size", 12)
-	_home_rank_lbl.add_theme_color_override("font_color", Color("#087F5B"))
-	rank_pill.add_child(_home_rank_lbl)
-	header.add_child(rank_pill)
+	_home_back_btn = _make_3d_button("← Ana Menü", Color(1, 1, 1, 0.96), Color("#CBD5E1"), Color("#1F2D3D"), 13, 99, 36)
+	_home_back_btn.visible = false
+	_home_back_btn.pressed.connect(func():
+		SoundFX.play_ui_click()
+		_home_page = "hub"
+		_render_home()
+		_animate_home_transition(_hub_view)
+	)
+	header.add_child(_home_back_btn)
 
-	var star_pill := PanelContainer.new()
-	star_pill.add_theme_stylebox_override("panel", _style_box(Color(1, 1, 1, 0.95), 99, Color(0, 0, 0, 0), 0, 0, 0.10))
+	_home_profile_btn = _make_3d_button("🦊 Kaşif 1", Color(1, 1, 1, 0.96), Color("#CBD5E1"), Color("#087F5B"), 12, 99, 36)
+	_home_profile_btn.pressed.connect(func():
+		SoundFX.play_ui_click()
+		_extra_modals.open_profile("profiles")
+	)
+	header.add_child(_home_profile_btn)
+
+	_home_stars_pill = PanelContainer.new()
+	_home_stars_pill.add_theme_stylebox_override("panel", _style_box(Color(1, 1, 1, 0.95), 99, Color(0, 0, 0, 0), 0, 0, 0.10))
 	_home_stars_lbl = Label.new()
 	_home_stars_lbl.text = "★ 0/600"
 	_home_stars_lbl.add_theme_color_override("font_color", Color("#B45309"))
 	_home_stars_lbl.add_theme_font_size_override("font_size", 12)
-	star_pill.add_child(_home_stars_lbl)
-	header.add_child(star_pill)
+	_home_stars_pill.add_child(_home_stars_lbl)
+	header.add_child(_home_stars_pill)
 
-	var coin_pill := PanelContainer.new()
-	coin_pill.add_theme_stylebox_override("panel", _style_box(Color("#FFF9DB"), 99, Color("#FFD43B"), 0, 1, 0.08))
-	_home_coins_lbl = Label.new()
-	_home_coins_lbl.text = "🪙 0"
-	_home_coins_lbl.add_theme_color_override("font_color", Color("#92400E"))
-	_home_coins_lbl.add_theme_font_size_override("font_size", 12)
-	coin_pill.add_child(_home_coins_lbl)
-	header.add_child(coin_pill)
+	_home_coins_btn = _make_3d_button("🪙 0", Color("#FFF9DB"), Color("#F59F00"), Color("#92400E"), 12, 99, 36)
+	_home_coins_btn.pressed.connect(func():
+		SoundFX.play_ui_click()
+		_extra_modals.open_shop()
+	)
+	header.add_child(_home_coins_btn)
 
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(spacer)
 
-	_home_voice_btn = _make_3d_button("SESLİ", Color.WHITE, Color("#CBD5E1"), Color("#1B3B6F"), 11, 11, 34)
-	_home_voice_btn.custom_minimum_size = Vector2(54, 34)
+	_home_bgm_btn = _make_3d_button("🎵", Color.WHITE, Color("#CBD5E1"), Color("#1B3B6F"), 15, 11, 36)
+	_home_bgm_btn.custom_minimum_size = Vector2(38, 36)
+	_home_bgm_btn.pressed.connect(_on_toggle_bgm)
+	header.add_child(_home_bgm_btn)
+
+	_home_voice_btn = _make_3d_button("🔊", Color.WHITE, Color("#CBD5E1"), Color("#1B3B6F"), 14, 11, 36)
+	_home_voice_btn.custom_minimum_size = Vector2(38, 36)
 	_home_voice_btn.pressed.connect(_on_toggle_voice)
 	header.add_child(_home_voice_btn)
 
-	_home_sound_btn = _make_3d_button("SES", Color.WHITE, Color("#CBD5E1"), Color("#1B3B6F"), 11, 11, 34)
-	_home_sound_btn.custom_minimum_size = Vector2(46, 34)
+	_home_sound_btn = _make_3d_button("SES", Color.WHITE, Color("#CBD5E1"), Color("#1B3B6F"), 11, 11, 36)
+	_home_sound_btn.custom_minimum_size = Vector2(44, 36)
 	_home_sound_btn.pressed.connect(_on_toggle_sound)
 	header.add_child(_home_sound_btn)
 
-	# Scrollable body
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	root_vbox.add_child(scroll)
+	# ==================== PAGE 1: CLEAN MAIN HUB ====================
+	_hub_view = VBoxContainer.new()
+	_hub_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_hub_view.add_theme_constant_override("separation", 12)
+	root_vbox.add_child(_hub_view)
 
-	var body := VBoxContainer.new()
-	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 9)
-	scroll.add_child(body)
+	# Live Animated 3D Hero Showcase Card (Interactive — tap to make hero jump & cheer!)
+	var hero_frame := PanelContainer.new()
+	hero_frame.custom_minimum_size = Vector2(0, 232)
+	hero_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hero_frame.size_flags_stretch_ratio = 0.85
+	var hsb := _style_box(Color("#12B886"), 24, Color("#087F5B"), 5, 2, 0.16)
+	hsb.content_margin_left = 0
+	hsb.content_margin_right = 0
+	hsb.content_margin_top = 0
+	hsb.content_margin_bottom = 0
+	hero_frame.add_theme_stylebox_override("panel", hsb)
+	hero_frame.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	_hub_view.add_child(hero_frame)
 
-	# Brand Hero: Z E K A cubes + ZekaKöprü 3D
-	var hero := VBoxContainer.new()
-	hero.add_theme_constant_override("separation", 4)
-	hero.alignment = BoxContainer.ALIGNMENT_CENTER
-	body.add_child(hero)
+	var hero_stage := Control.new()
+	hero_stage.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hero_frame.add_child(hero_stage)
 
-	var cubes_row := HBoxContainer.new()
-	cubes_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	cubes_row.add_theme_constant_override("separation", 6)
-	var cube_specs := [
-		{"ch": "Z", "bg": "#12B886", "dk": "#087F5B"},
-		{"ch": "E", "bg": "#7950F2", "dk": "#5F3DC4"},
-		{"ch": "K", "bg": "#FAB005", "dk": "#D97706"},
-		{"ch": "A", "bg": "#228BE6", "dk": "#1864AB"}
-	]
-	for cs in cube_specs:
-		var mp := PanelContainer.new()
-		mp.custom_minimum_size = Vector2(42, 42)
-		mp.add_theme_stylebox_override("panel", _style_box(Color(cs["bg"]), 12, Color(cs["dk"]), 5, 0, 0.14))
-		var l := Label.new()
-		l.text = str(cs["ch"])
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		l.add_theme_font_size_override("font_size", 22)
-		l.add_theme_color_override("font_color", Color.WHITE)
-		mp.add_child(l)
-		cubes_row.add_child(mp)
-	hero.add_child(cubes_row)
+	var hero_vp_cont := SubViewportContainer.new()
+	hero_vp_cont.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hero_vp_cont.stretch = true
+	hero_vp_cont.gui_input.connect(_on_home_hero_tap)
+	hero_stage.add_child(hero_vp_cont)
 
-	var title := Label.new()
-	title.text = "ZekaKöprü 3D"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 28)
-	title.add_theme_color_override("font_color", Color.WHITE)
-	hero.add_child(title)
+	var hero_vp := SubViewport.new()
+	hero_vp.own_world_3d = true
+	hero_vp.handle_input_locally = false
+	hero_vp.msaa_3d = Viewport.MSAA_DISABLED
+	hero_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	hero_vp_cont.add_child(hero_vp)
 
-	_home_char_lbl = Label.new()
-	_home_char_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_home_char_lbl.add_theme_font_size_override("font_size", 13)
-	_home_char_lbl.add_theme_color_override("font_color", Color("#E6FCF5"))
-	_home_char_lbl.text = "Mantık, Matematik, Kelime & Okul Öncesi • 200 Bölüm"
-	hero.add_child(_home_char_lbl)
+	_home_hero_3d = HomeHero3D.new()
+	hero_vp.add_child(_home_hero_3d)
 
-	# 2x2 LogicLike Academy Selector Grid
+	# Floating Brand Pill on Top of 3D Stage
+	var brand_pill := PanelContainer.new()
+	brand_pill.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	brand_pill.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	brand_pill.offset_top = 10
+	brand_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	brand_pill.add_theme_stylebox_override("panel", _style_box(Color(1, 1, 1, 0.90), 99, Color(0, 0, 0, 0), 0, 0, 0.10))
+	var brand_lbl := Label.new()
+	brand_lbl.text = "✨ ZekaKöprü 3D"
+	brand_lbl.add_theme_font_size_override("font_size", 16)
+	brand_lbl.add_theme_color_override("font_color", Color("#087F5B"))
+	brand_pill.add_child(brand_lbl)
+	hero_stage.add_child(brand_pill)
+
+	# Cheerful Speech Bubble at Bottom of 3D Stage
+	var speech_pill := PanelContainer.new()
+	speech_pill.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	speech_pill.offset_left = 14
+	speech_pill.offset_right = -14
+	speech_pill.offset_top = -46
+	speech_pill.offset_bottom = -10
+	speech_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	speech_pill.add_theme_stylebox_override("panel", _style_box(Color(1, 1, 1, 0.94), 16, Color("#FFE066"), 0, 2, 0.10))
+	_hero_speech_lbl = Label.new()
+	_hero_speech_lbl.text = HERO_GREETINGS[0]
+	_hero_speech_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hero_speech_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_hero_speech_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hero_speech_lbl.add_theme_font_size_override("font_size", 13)
+	_hero_speech_lbl.add_theme_color_override("font_color", Color("#1F2D3D"))
+	speech_pill.add_child(_hero_speech_lbl)
+	hero_stage.add_child(speech_pill)
+
+	# Prompt Header for the 4 Big Academy Cards
+	var pick_lbl := Label.new()
+	pick_lbl.text = "Bir Oyun Alanı Seç 👇"
+	pick_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pick_lbl.add_theme_font_size_override("font_size", 18)
+	pick_lbl.add_theme_color_override("font_color", Color("#1F2D3D"))
+	_hub_view.add_child(pick_lbl)
+
+	# 2x2 Big Joyful Colorful Academy Cards
 	_academy_grid = GridContainer.new()
 	_academy_grid.columns = 2
-	_academy_grid.add_theme_constant_override("h_separation", 8)
-	_academy_grid.add_theme_constant_override("v_separation", 8)
-	body.add_child(_academy_grid)
+	_academy_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_academy_grid.size_flags_stretch_ratio = 1.15
+	_academy_grid.add_theme_constant_override("h_separation", 10)
+	_academy_grid.add_theme_constant_override("v_separation", 10)
+	_hub_view.add_child(_academy_grid)
 
-	# Sub-mode switcher (Word / Math)
+	# ==================== PAGE 2: SELECTED ACADEMY SUB-SCREEN ====================
+	_academy_scroll = ScrollContainer.new()
+	_academy_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_academy_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_academy_scroll.visible = false
+	root_vbox.add_child(_academy_scroll)
+
+	_academy_body = VBoxContainer.new()
+	_academy_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_academy_body.add_theme_constant_override("separation", 10)
+	_academy_scroll.add_child(_academy_body)
+
+	# Academy Theme Banner Card
+	_acad_banner_card = PanelContainer.new()
+	_acad_banner_card.add_theme_stylebox_override("panel", _style_box(Color("#12B886"), 20, Color("#087F5B"), 5, 0, 0.14))
+	var ab_hb := HBoxContainer.new()
+	ab_hb.add_theme_constant_override("separation", 12)
+	_acad_icon_lbl = Label.new()
+	_acad_icon_lbl.text = "🧸"
+	_acad_icon_lbl.add_theme_font_size_override("font_size", 42)
+	var ab_vb := VBoxContainer.new()
+	ab_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ab_vb.add_theme_constant_override("separation", 3)
+	_acad_title_lbl = Label.new()
+	_acad_title_lbl.text = "Okul Öncesi"
+	_acad_title_lbl.add_theme_font_size_override("font_size", 22)
+	_acad_title_lbl.add_theme_color_override("font_color", Color.WHITE)
+	_acad_sub_lbl = Label.new()
+	_acad_sub_lbl.text = "4–6 Yaş • Renk, Şekil, Hayvan ve Sayı"
+	_acad_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_acad_sub_lbl.add_theme_font_size_override("font_size", 12)
+	_acad_sub_lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.94))
+	var pr_row := HBoxContainer.new()
+	pr_row.add_theme_constant_override("separation", 8)
+	_acad_progress_bar = ProgressBar.new()
+	_acad_progress_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_acad_progress_bar.custom_minimum_size = Vector2(0, 10)
+	_acad_progress_bar.show_percentage = false
+	_acad_progress_bar.add_theme_stylebox_override("background", _style_box(Color(1, 1, 1, 0.30), 99))
+	_acad_progress_bar.add_theme_stylebox_override("fill", _style_box(Color("#FFE066"), 99))
+	_acad_stars_lbl = Label.new()
+	_acad_stars_lbl.text = "★ 0/60"
+	_acad_stars_lbl.add_theme_font_size_override("font_size", 12)
+	_acad_stars_lbl.add_theme_color_override("font_color", Color("#FFF9DB"))
+	pr_row.add_child(_acad_progress_bar)
+	pr_row.add_child(_acad_stars_lbl)
+	ab_vb.add_child(_acad_title_lbl)
+	ab_vb.add_child(_acad_sub_lbl)
+	ab_vb.add_child(pr_row)
+	ab_hb.add_child(_acad_icon_lbl)
+	ab_hb.add_child(ab_vb)
+	_acad_banner_card.add_child(ab_hb)
+	_academy_body.add_child(_acad_banner_card)
+
+	# Primary CTA
+	_quick_play_btn = _make_3d_button("▶  OYUNA DEVAM ET", Color("#0CA678"), Color("#087F5B"), Color.WHITE, 18, 18, 56)
+	_quick_play_btn.pressed.connect(func():
+		SoundFX.play_ui_click()
+		var subj: String = SaveManager.selected_subject
+		_start_level(SaveManager.get_next_playable_level_id_for(subj), subj)
+	)
+	_academy_body.add_child(_quick_play_btn)
+
+	# Sub-mode switcher (only visible for Math / Word)
 	_mode_panel = PanelContainer.new()
 	_mode_panel.add_theme_stylebox_override("panel", _style_box(Color("#DCECF7"), 14))
 	var mode_hbox := HBoxContainer.new()
@@ -434,40 +640,29 @@ func _build_home_screen() -> void:
 	_tab_mode_a_btn.focus_mode = Control.FOCUS_NONE
 	_tab_mode_a_btn.custom_minimum_size = Vector2(0, 38)
 	_tab_mode_a_btn.pressed.connect(_on_submode_a)
-
 	_tab_mode_b_btn = Button.new()
 	_tab_mode_b_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tab_mode_b_btn.focus_mode = Control.FOCUS_NONE
 	_tab_mode_b_btn.custom_minimum_size = Vector2(0, 38)
 	_tab_mode_b_btn.pressed.connect(_on_submode_b)
-
 	mode_hbox.add_child(_tab_mode_a_btn)
 	mode_hbox.add_child(_tab_mode_b_btn)
 	_mode_panel.add_child(mode_hbox)
-	body.add_child(_mode_panel)
+	_academy_body.add_child(_mode_panel)
 
 	_mode_hint_lbl = Label.new()
 	_mode_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_mode_hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_mode_hint_lbl.add_theme_font_size_override("font_size", 12)
 	_mode_hint_lbl.add_theme_color_override("font_color", Color("#4A607A"))
-	body.add_child(_mode_hint_lbl)
+	_academy_body.add_child(_mode_hint_lbl)
 
-	# Primary CTA
-	_quick_play_btn = _make_3d_button("▶  ZEKÂ MACERASI", Color("#0CA678"), Color("#087F5B"), Color.WHITE, 18, 16, 52)
-	_quick_play_btn.pressed.connect(func():
-		SoundFX.play_ui_click()
-		var subj: String = SaveManager.selected_subject
-		_start_level(SaveManager.get_next_playable_level_id_for(subj), subj)
-	)
-	body.add_child(_quick_play_btn)
+	# Academy-specific Quick Modes Row 1: Endless | Daily
+	_modes_row = HBoxContainer.new()
+	_modes_row.add_theme_constant_override("separation", 8)
+	_academy_body.add_child(_modes_row)
 
-	# 2-column row: Sonsuz | Günlük Egzersiz
-	var modes_row := HBoxContainer.new()
-	modes_row.add_theme_constant_override("separation", 8)
-	body.add_child(modes_row)
-
-	_endless_btn = _make_3d_button("", Color("#FF9F1C"), Color("#C85A00"), Color.WHITE, 15, 16, 52)
+	_endless_btn = _make_3d_button("", Color("#FF9F1C"), Color("#C85A00"), Color.WHITE, 14, 16, 52)
 	_endless_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var eb_vb := VBoxContainer.new()
 	eb_vb.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -475,14 +670,14 @@ func _build_home_screen() -> void:
 	eb_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	eb_vb.add_theme_constant_override("separation", 1)
 	var eb_title := Label.new()
-	eb_title.text = "∞  Sonsuz Mod"
+	eb_title.text = "∞  Sonsuz Oyun"
 	eb_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	eb_title.add_theme_font_size_override("font_size", 14)
 	eb_title.add_theme_color_override("font_color", Color.WHITE)
 	_endless_best_lbl = Label.new()
 	_endless_best_lbl.text = "Rekor: 0"
 	_endless_best_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_endless_best_lbl.add_theme_font_size_override("font_size", 12)
+	_endless_best_lbl.add_theme_font_size_override("font_size", 11)
 	_endless_best_lbl.add_theme_color_override("font_color", Color("#FFF3D6"))
 	eb_vb.add_child(eb_title)
 	eb_vb.add_child(_endless_best_lbl)
@@ -491,9 +686,9 @@ func _build_home_screen() -> void:
 		SoundFX.play_ui_click()
 		_start_endless(SaveManager.selected_subject)
 	)
-	modes_row.add_child(_endless_btn)
+	_modes_row.add_child(_endless_btn)
 
-	_daily_btn = _make_3d_button("", Color("#7048E8"), Color("#4B2BA8"), Color.WHITE, 15, 16, 52)
+	_daily_btn = _make_3d_button("", Color("#7048E8"), Color("#4B2BA8"), Color.WHITE, 14, 16, 52)
 	_daily_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var db_vb := VBoxContainer.new()
 	db_vb.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -501,14 +696,14 @@ func _build_home_screen() -> void:
 	db_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	db_vb.add_theme_constant_override("separation", 1)
 	_daily_title_lbl = Label.new()
-	_daily_title_lbl.text = "🎯 Günlük Egzersiz"
+	_daily_title_lbl.text = "🎯 Günlük Görev"
 	_daily_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_daily_title_lbl.add_theme_font_size_override("font_size", 14)
 	_daily_title_lbl.add_theme_color_override("font_color", Color.WHITE)
 	_daily_sub_lbl = Label.new()
 	_daily_sub_lbl.text = "+50 🪙 Ödül"
 	_daily_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_daily_sub_lbl.add_theme_font_size_override("font_size", 12)
+	_daily_sub_lbl.add_theme_font_size_override("font_size", 11)
 	_daily_sub_lbl.add_theme_color_override("font_color", Color("#F3F0FF"))
 	db_vb.add_child(_daily_title_lbl)
 	db_vb.add_child(_daily_sub_lbl)
@@ -517,24 +712,81 @@ func _build_home_screen() -> void:
 		SoundFX.play_ui_click()
 		_start_daily(SaveManager.selected_subject)
 	)
-	modes_row.add_child(_daily_btn)
+	_modes_row.add_child(_daily_btn)
 
-	# Section header
+	# Academy-specific Special Row 2: 3D Küp & BİLSEM (Logic) | 60 sn Hız Turu (Logic/Math/Word)
+	_special_row = HBoxContainer.new()
+	_special_row.add_theme_constant_override("separation", 8)
+	_academy_body.add_child(_special_row)
+
+	_spatial_btn = _make_3d_button("", Color("#00A8E8"), Color("#0077B6"), Color.WHITE, 14, 16, 52)
+	_spatial_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sp_vb := VBoxContainer.new()
+	sp_vb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sp_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	sp_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sp_vb.add_theme_constant_override("separation", 1)
+	var sp_t := Label.new()
+	sp_t.text = "🧊 3D Küp & BİLSEM"
+	sp_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sp_t.add_theme_font_size_override("font_size", 14)
+	sp_t.add_theme_color_override("font_color", Color.WHITE)
+	var sp_s := Label.new()
+	sp_s.text = "Döndür & Say • +30 🪙"
+	sp_s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sp_s.add_theme_font_size_override("font_size", 11)
+	sp_s.add_theme_color_override("font_color", Color("#E3FAFC"))
+	sp_vb.add_child(sp_t)
+	sp_vb.add_child(sp_s)
+	_spatial_btn.add_child(sp_vb)
+	_spatial_btn.pressed.connect(func():
+		SoundFX.play_ui_click()
+		_start_spatial_3d()
+	)
+	_special_row.add_child(_spatial_btn)
+
+	_blitz_btn = _make_3d_button("", Color("#FA5252"), Color("#C92A2A"), Color.WHITE, 14, 16, 52)
+	_blitz_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var bl_vb := VBoxContainer.new()
+	bl_vb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bl_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	bl_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bl_vb.add_theme_constant_override("separation", 1)
+	var bl_t := Label.new()
+	bl_t.text = "⚡ 60 sn Hız Turu"
+	bl_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bl_t.add_theme_font_size_override("font_size", 14)
+	bl_t.add_theme_color_override("font_color", Color.WHITE)
+	_blitz_best_lbl = Label.new()
+	_blitz_best_lbl.text = "Rekor: 0"
+	_blitz_best_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_blitz_best_lbl.add_theme_font_size_override("font_size", 11)
+	_blitz_best_lbl.add_theme_color_override("font_color", Color("#FFE3E3"))
+	bl_vb.add_child(bl_t)
+	bl_vb.add_child(_blitz_best_lbl)
+	_blitz_btn.add_child(bl_vb)
+	_blitz_btn.pressed.connect(func():
+		SoundFX.play_ui_click()
+		_start_blitz(SaveManager.selected_subject)
+	)
+	_special_row.add_child(_blitz_btn)
+
+	# Section header for Sub-Categories / Worlds
 	var sec_hbox := HBoxContainer.new()
 	_sec_title_lbl = Label.new()
-	_sec_title_lbl.text = "Mantık & Zeka Dünyaları"
+	_sec_title_lbl.text = "Alt Başlıklar"
 	_sec_title_lbl.add_theme_font_size_override("font_size", 18)
 	_sec_title_lbl.add_theme_color_override("font_color", Color("#1F2D3D"))
 	_sec_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_sec_sub_lbl = Label.new()
-	_sec_sub_lbl.text = "12 Dünya • 60 Bölüm"
+	_sec_sub_lbl.text = ""
 	_sec_sub_lbl.add_theme_font_size_override("font_size", 12)
 	_sec_sub_lbl.add_theme_color_override("font_color", Color("#5C6F82"))
 	sec_hbox.add_child(_sec_title_lbl)
 	sec_hbox.add_child(_sec_sub_lbl)
-	body.add_child(sec_hbox)
+	_academy_body.add_child(sec_hbox)
 
-	# School tier tabs
+	# School tier tabs (only for 1-12 academies)
 	_tier_panel = PanelContainer.new()
 	_tier_panel.add_theme_stylebox_override("panel", _style_box(Color("#D4E6F5"), 14))
 	var tier_hbox := HBoxContainer.new()
@@ -553,32 +805,82 @@ func _build_home_screen() -> void:
 		tier_hbox.add_child(tb)
 		_tier_btns[tid] = tb
 	_tier_panel.add_child(tier_hbox)
-	body.add_child(_tier_panel)
+	_academy_body.add_child(_tier_panel)
 
 	_worlds_vbox = VBoxContainer.new()
 	_worlds_vbox.add_theme_constant_override("separation", 10)
-	body.add_child(_worlds_vbox)
+	_academy_body.add_child(_worlds_vbox)
 
-	# Bottom navigation buttons
+	# Bottom navigation buttons (clean 4-pill dock)
 	var nav := HBoxContainer.new()
-	nav.add_theme_constant_override("separation", 10)
+	nav.add_theme_constant_override("separation", 6)
 	root_vbox.add_child(nav)
 
-	_wb_btn = _make_3d_button("📊 Profil & Defter", Color.WHITE, Color("#CBD5E1"), Color("#1B3B6F"), 14, 16, 46)
+	_wb_btn = _make_3d_button("📊 Profil", Color.WHITE, Color("#CBD5E1"), Color("#1B3B6F"), 13, 14, 46)
 	_wb_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_wb_btn.pressed.connect(func():
 		SoundFX.play_ui_click()
-		_open_wordbook()
+		_extra_modals.open_profile("skills")
 	)
 	nav.add_child(_wb_btn)
 
-	var ch_btn := _make_3d_button("Karakterler (%d)" % LevelData.CHARACTERS.size(), Color.WHITE, Color("#CBD5E1"), Color("#1B3B6F"), 14, 16, 46)
+	var shop_btn := _make_3d_button("🛒 Mağaza", Color("#FFF9DB"), Color("#F59F00"), Color("#92400E"), 13, 14, 46)
+	shop_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shop_btn.pressed.connect(func():
+		SoundFX.play_ui_click()
+		_extra_modals.open_shop()
+	)
+	nav.add_child(shop_btn)
+
+	_ach_nav_btn = _make_3d_button("🏆 0/12", Color.WHITE, Color("#CBD5E1"), Color("#1B3B6F"), 13, 14, 46)
+	_ach_nav_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ach_nav_btn.pressed.connect(func():
+		SoundFX.play_ui_click()
+		_extra_modals.open_achievements()
+	)
+	nav.add_child(_ach_nav_btn)
+
+	var ch_btn := _make_3d_button("🦊 Kahraman", Color.WHITE, Color("#CBD5E1"), Color("#1B3B6F"), 13, 14, 46)
 	ch_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ch_btn.pressed.connect(func():
 		SoundFX.play_ui_click()
 		_open_chars_modal()
 	)
 	nav.add_child(ch_btn)
+
+
+func _on_home_hero_tap(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		SoundFX.play_hero_cheer()
+		if _home_hero_3d != null:
+			_home_hero_3d.trigger_joy_jump()
+		_hero_greet_idx = (_hero_greet_idx + 1) % HERO_GREETINGS.size()
+		_hero_speech_lbl.text = HERO_GREETINGS[_hero_greet_idx]
+
+
+func _animate_home_transition(target: Control) -> void:
+	if target == null:
+		return
+	target.modulate = Color(1, 1, 1, 0)
+	var tw := create_tween()
+	tw.tween_property(target, "modulate:a", 1.0, 0.18)
+
+
+func _get_academy_card_meta(subj_id: String) -> Dictionary:
+	for ac in ACADEMY_CARDS:
+		if str(ac["id"]) == subj_id:
+			return ac
+	return ACADEMY_CARDS[1]
+
+
+func _open_academy_page(subj_id: String) -> void:
+	SoundFX.play_ui_click()
+	SaveManager.selected_subject = subj_id
+	SaveManager.save_data()
+	_home_page = "academy"
+	_render_home()
+	_academy_scroll.scroll_vertical = 0
+	_animate_home_transition(_academy_scroll)
 
 
 func _render_home() -> void:
@@ -588,84 +890,175 @@ func _render_home() -> void:
 		subj = "logic"
 		SaveManager.selected_subject = "logic"
 
+	var prof: Dictionary = SaveManager.get_active_profile()
 	var rank: Dictionary = SaveManager.get_brain_rank()
-	_home_rank_lbl.text = "%s %s" % [rank["emoji"], rank["title"]]
+	_home_profile_btn.text = "%s %s" % [prof["avatar"], prof["name"]]
 	var total_stars: int = SaveManager.get_total_stars()
 	var max_stars: int = (LogicData.LOGIC_WORLDS.size() + LevelData.WORLDS.size() + MathGenerator.MATH_WORLDS.size() + PreschoolData.PRESCHOOL_WORLDS.size()) * 5 * 3
 	_home_stars_lbl.text = "★ %d/%d" % [total_stars, max_stars]
-	_home_coins_lbl.text = "🪙 %d" % SaveManager.coins
+	_home_coins_btn.text = "🪙 %d" % SaveManager.coins
+	_ach_nav_btn.text = "🏆 %d/%d" % [SaveManager.unlocked_achievements.size(), AchievementData.ACHIEVEMENTS.size()]
 
-	var ch: Dictionary = LevelData.get_character(SaveManager.selected_char)
-	_home_char_lbl.text = "%s %s ile Beyin Egzersizi • 40 Dünya, 200 Bölüm" % [ch["emoji"], ch["name"]]
+	var is_hub: bool = (_home_page == "hub")
+	_hub_view.visible = is_hub
+	_academy_scroll.visible = not is_hub
+	_home_back_btn.visible = not is_hub
+	_home_profile_btn.visible = is_hub
+	_home_stars_pill.visible = is_hub
 
-	# Rebuild 2x2 Academy Cards
-	for c in _academy_grid.get_children():
-		c.queue_free()
-	for ac in ACADEMY_CARDS:
-		var aid: String = str(ac["id"])
-		var is_act: bool = (aid == subj)
-		var col: Color = Color(str(ac["color"]))
-		var tint: Color = Color(str(ac["tint"]))
-		var st_have: int = SaveManager.get_subject_stars(aid)
-		var st_max: int = int(ac["max_stars"])
+	var ac_meta: Dictionary = _get_academy_card_meta(subj)
 
-		var btn := Button.new()
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.custom_minimum_size = Vector2(0, 62)
-		btn.focus_mode = Control.FOCUS_NONE
-		var bg_c: Color = tint if is_act else Color.WHITE
-		var br_c: Color = col if is_act else Color("#DCE6F0")
-		btn.add_theme_stylebox_override("normal", _style_box(bg_c, 15, br_c, 4, 2 if is_act else 1, 0.08))
-		btn.add_theme_stylebox_override("hover", _style_box(tint if is_act else Color("#F8FAFC"), 15, col if is_act else Color("#CBD5E1"), 4, 2 if is_act else 1, 0.08))
-		btn.add_theme_stylebox_override("pressed", _style_box(tint, 15, col, 2, 2, 0.04))
-		btn.pressed.connect(func(): _set_subject(aid))
+	if is_hub:
+		# Vibrant, cheerful main Hub palette
+		_home_top_sky.color = Color("#12B886")
+		_home_top_sky.offset_bottom = 220
+		_home_bg_rect.color = Color("#EEF9F6")
+		if _home_hero_3d != null:
+			_home_hero_3d.set_palette(Color("#12B886"), Color("#C3FAE8"), Color("#51CF66"))
+			_home_hero_3d.rebuild_hero(SaveManager.selected_char, SaveManager.equipped_accessory)
+		var ch_info: Dictionary = LevelData.get_character(SaveManager.selected_char)
+		if _hero_greet_idx == 0:
+			_hero_speech_lbl.text = "%s %s: Merhaba %s! (%s %s) ✨" % [ch_info["emoji"], ch_info["name"], prof["name"], rank["emoji"], rank["title"]]
 
-		var hb := HBoxContainer.new()
-		hb.set_anchors_preset(Control.PRESET_FULL_RECT)
-		hb.alignment = BoxContainer.ALIGNMENT_CENTER
-		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hb.add_theme_constant_override("separation", 8)
+		# Build 4 Big Joyful Colorful Academy Cards
+		for c in _academy_grid.get_children():
+			c.queue_free()
+		for ac in ACADEMY_CARDS:
+			var aid: String = str(ac["id"])
+			var col: Color = Color(str(ac["color"]))
+			var dk: Color = Color(str(ac["dark"]))
+			var st_have: int = SaveManager.get_subject_stars(aid)
+			var st_max: int = int(ac["max_stars"])
 
-		var ico := Label.new()
-		ico.text = str(ac["icon"])
-		ico.add_theme_font_size_override("font_size", 24)
-		var vb := VBoxContainer.new()
-		vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vb.add_theme_constant_override("separation", 0)
-		var nm := Label.new()
-		nm.text = str(ac["name"])
-		nm.add_theme_font_size_override("font_size", 14)
-		nm.add_theme_color_override("font_color", col.darkened(0.18) if is_act else Color("#1F2D3D"))
-		var st_l := Label.new()
-		st_l.text = "★ %d / %d" % [st_have, st_max]
-		st_l.add_theme_font_size_override("font_size", 11)
-		st_l.add_theme_color_override("font_color", Color("#5C6F82"))
-		vb.add_child(nm)
-		vb.add_child(st_l)
-		hb.add_child(ico)
-		hb.add_child(vb)
-		btn.add_child(hb)
-		_academy_grid.add_child(btn)
+			var btn := Button.new()
+			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			btn.custom_minimum_size = Vector2(0, 146)
+			btn.focus_mode = Control.FOCUS_NONE
+			btn.add_theme_stylebox_override("normal", _style_box(col, 22, dk, 6, 0, 0.14))
+			btn.add_theme_stylebox_override("hover", _style_box(col.lightened(0.06), 22, dk, 6, 0, 0.14))
+			btn.add_theme_stylebox_override("pressed", _style_box(col.darkened(0.08), 22, dk, 2, 0, 0.06))
+			btn.pressed.connect(func(): _open_academy_page(aid))
 
-	# Clear world cards
+			var pad := MarginContainer.new()
+			pad.set_anchors_preset(Control.PRESET_FULL_RECT)
+			pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			pad.add_theme_constant_override("margin_left", 10)
+			pad.add_theme_constant_override("margin_right", 10)
+			pad.add_theme_constant_override("margin_top", 10)
+			pad.add_theme_constant_override("margin_bottom", 12)
+			btn.add_child(pad)
+
+			var vb := VBoxContainer.new()
+			vb.alignment = BoxContainer.ALIGNMENT_CENTER
+			vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			vb.add_theme_constant_override("separation", 5)
+
+			var ico_badge := PanelContainer.new()
+			ico_badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			ico_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			ico_badge.add_theme_stylebox_override("panel", _style_box(Color(1, 1, 1, 0.24), 99))
+			var ico := Label.new()
+			ico.text = str(ac["icon"])
+			ico.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			ico.add_theme_font_size_override("font_size", 36)
+			ico_badge.add_child(ico)
+
+			var nm := Label.new()
+			nm.text = str(ac["name"])
+			nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			nm.add_theme_font_size_override("font_size", 17)
+			nm.add_theme_color_override("font_color", Color.WHITE)
+
+			var ds := Label.new()
+			ds.text = str(ac["desc"])
+			ds.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			ds.add_theme_font_size_override("font_size", 11)
+			ds.add_theme_color_override("font_color", Color(1, 1, 1, 0.94))
+
+			var st_bar := ProgressBar.new()
+			st_bar.min_value = 0
+			st_bar.max_value = st_max
+			st_bar.value = st_have
+			st_bar.show_percentage = false
+			st_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			st_bar.custom_minimum_size = Vector2(0, 7)
+			st_bar.add_theme_stylebox_override("background", _style_box(Color(0, 0, 0, 0.18), 99))
+			st_bar.add_theme_stylebox_override("fill", _style_box(Color("#FFE066"), 99))
+
+			var st_l := Label.new()
+			st_l.text = "★ %d / %d" % [st_have, st_max]
+			st_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			st_l.add_theme_font_size_override("font_size", 11)
+			st_l.add_theme_color_override("font_color", Color("#FFF9DB"))
+
+			vb.add_child(ico_badge)
+			vb.add_child(nm)
+			vb.add_child(ds)
+			vb.add_child(st_bar)
+			vb.add_child(st_l)
+			pad.add_child(vb)
+			_academy_grid.add_child(btn)
+		return
+
+	# ==================== PAGE 2: ACADEMY-SPECIFIC SUB-PAGE ====================
+	var col_a: Color = Color(str(ac_meta["color"]))
+	var dk_a: Color = Color(str(ac_meta["dark"]))
+	_home_top_sky.color = col_a
+	_home_top_sky.offset_bottom = 112
+	_home_bg_rect.color = Color(str(ac_meta["bg"]))
+
+	var st_have_a: int = SaveManager.get_subject_stars(subj)
+	var st_max_a: int = int(ac_meta["max_stars"])
+	_acad_banner_card.add_theme_stylebox_override("panel", _style_box(col_a, 20, dk_a, 5, 0, 0.14))
+	_acad_icon_lbl.text = str(ac_meta["icon"])
+	_acad_title_lbl.text = str(ac_meta["name"])
+	_acad_sub_lbl.text = str(ac_meta["desc"])
+	_acad_progress_bar.max_value = st_max_a
+	_acad_progress_bar.value = st_have_a
+	_acad_stars_lbl.text = "★ %d/%d" % [st_have_a, st_max_a]
+
+	_blitz_best_lbl.text = "Rekor: %d soru" % SaveManager.get_blitz_best_for(subj)
+
 	for c in _worlds_vbox.get_children():
 		c.queue_free()
 
-	if subj == "logic":
+	if subj == "preschool":
+		# Okul Öncesi: Ultra-sade, sıcak, 4–6 yaşa özel alt başlıklar (sayaç / lise / karmaşa yok!)
 		_mode_panel.visible = false
-		_mode_hint_lbl.visible = true
-		_mode_hint_lbl.text = "Sayı dizileri, emoji teraziler, 2×2 & 3×3 matrisler, şifreler ve bilmeceler!"
+		_mode_hint_lbl.visible = false
+		_daily_btn.visible = false
+		_special_row.visible = false
+		_tier_panel.visible = false
+		_sec_title_lbl.text = "🎈 Oyun Başlıkları (4–6 Yaş)"
+		_sec_sub_lbl.text = "4 Kategori • 20 Oyun"
+
+		var next_p: int = SaveManager.get_next_playable_level_id_for("preschool")
+		_quick_play_btn.text = "▶  OYUNA BAŞLA!" if next_p == 201 else "▶  DEVAM ET (OYUN %d)" % (next_p - 200)
+		_quick_play_btn.add_theme_stylebox_override("normal", _style_box(Color("#2ECC71"), 18, Color("#1E8449"), 5))
+		_quick_play_btn.add_theme_stylebox_override("hover", _style_box(Color("#38D9A9"), 18, Color("#1E8449"), 5))
+		_quick_play_btn.add_theme_stylebox_override("pressed", _style_box(Color("#27AE60"), 18, Color("#1E8449"), 1))
+		_endless_best_lbl.text = "Karışık Eğlence • Rekor: %d" % SaveManager.best_endless_preschool
+
+		_render_world_cards(PreschoolData.PRESCHOOL_WORLDS, "preschool")
+
+	elif subj == "logic":
+		_mode_panel.visible = false
+		_mode_hint_lbl.visible = false
 		_daily_btn.visible = true
+		_special_row.visible = true
+		_spatial_btn.visible = true
+		_blitz_btn.visible = true
 		_tier_panel.visible = true
-		_sec_title_lbl.text = "Mantık & Zeka Dünyaları"
+		_sec_title_lbl.text = "🧠 Mantık Dünyaları"
 		_sec_sub_lbl.text = "12 Dünya • 60 Bölüm"
 
 		var next_l: int = SaveManager.get_next_playable_level_id_for("logic")
-		_quick_play_btn.text = "▶  ZEKÂ MACERASI" if next_l == 301 else "▶  DEVAM ET (BÖLÜM %d)" % (next_l - 300)
-		_quick_play_btn.add_theme_stylebox_override("normal", _style_box(Color("#0CA678"), 16, Color("#087F5B"), 5))
-		_quick_play_btn.add_theme_stylebox_override("hover", _style_box(Color("#12B886"), 16, Color("#087F5B"), 5))
-		_quick_play_btn.add_theme_stylebox_override("pressed", _style_box(Color("#099268"), 16, Color("#087F5B"), 1))
+		_quick_play_btn.text = "▶  ZEKÂ MACERASINA BAŞLA" if next_l == 301 else "▶  DEVAM ET (BÖLÜM %d)" % (next_l - 300)
+		_quick_play_btn.add_theme_stylebox_override("normal", _style_box(Color("#12B886"), 18, Color("#087F5B"), 5))
+		_quick_play_btn.add_theme_stylebox_override("hover", _style_box(Color("#20C997"), 18, Color("#087F5B"), 5))
+		_quick_play_btn.add_theme_stylebox_override("pressed", _style_box(Color("#0CA678"), 18, Color("#087F5B"), 1))
 		_endless_best_lbl.text = "Rekor: %d" % SaveManager.best_endless_logic
 
 		var l_done: bool = SaveManager.is_daily_logic_done_today()
@@ -679,37 +1072,43 @@ func _render_home() -> void:
 		_mode_panel.visible = true
 		_mode_hint_lbl.visible = true
 		_daily_btn.visible = true
+		_special_row.visible = true
+		_spatial_btn.visible = false
+		_blitz_btn.visible = true
 		_tier_panel.visible = true
-		_sec_title_lbl.text = "Matematik 4 İşlem"
+		_sec_title_lbl.text = "🔢 Matematik Dünyaları"
 		_sec_sub_lbl.text = "12 Dünya • 60 Bölüm"
 
 		var is_choices: bool = (SaveManager.math_mode == "choices")
 		_tab_mode_a_btn.text = "Sayı Klavyesi"
-		_tab_mode_b_btn.text = "Şıklı Mod (4 Şık)"
+		_tab_mode_b_btn.text = "4 Şıklı Mod"
 		_style_seg_btn(_tab_mode_a_btn, not is_choices, Color("#0B7285"), Color("#5C6F82"), Color("#3BC9DB"), 14)
 		_style_seg_btn(_tab_mode_b_btn, is_choices, Color("#0B7285"), Color("#5C6F82"), Color("#3BC9DB"), 14)
-		_mode_hint_lbl.text = "4 şıktan doğru sayıyı seç ve köprüyü hemen kur!" if is_choices else "Doğru sonucu sayı klavyesiyle yaz ve köprüden geç!"
+		_mode_hint_lbl.text = "4 şıktan doğru sayıyı seç ve köprüyü kur!" if is_choices else "Doğru sonucu sayı klavyesiyle yaz ve köprüden geç!"
 
 		var next_m: int = SaveManager.get_next_playable_level_id_for("math")
-		_quick_play_btn.text = "▶  MATEMATİK BAŞLA" if next_m == 101 else "▶  DEVAM ET (BÖLÜM %d)" % (next_m - 100)
-		_quick_play_btn.add_theme_stylebox_override("normal", _style_box(Color("#1C7ED6"), 16, Color("#1864AB"), 5))
-		_quick_play_btn.add_theme_stylebox_override("hover", _style_box(Color("#228BE6"), 16, Color("#1864AB"), 5))
-		_quick_play_btn.add_theme_stylebox_override("pressed", _style_box(Color("#1971C2"), 16, Color("#1864AB"), 1))
+		_quick_play_btn.text = "▶  MATEMATİĞE BAŞLA" if next_m == 101 else "▶  DEVAM ET (BÖLÜM %d)" % (next_m - 100)
+		_quick_play_btn.add_theme_stylebox_override("normal", _style_box(Color("#228BE6"), 18, Color("#1864AB"), 5))
+		_quick_play_btn.add_theme_stylebox_override("hover", _style_box(Color("#339AF0"), 18, Color("#1864AB"), 5))
+		_quick_play_btn.add_theme_stylebox_override("pressed", _style_box(Color("#1C7ED6"), 18, Color("#1864AB"), 1))
 		_endless_best_lbl.text = "Rekor: %d" % SaveManager.best_endless_math
 
 		var m_done: bool = SaveManager.is_daily_math_done_today()
 		_daily_title_lbl.text = "🎯 Günlük Mat."
-		_style_daily_btn(m_done, "✓ Bugün Tamam!" if m_done else "+50 🪙 Ödül", Color("#0CA678"), Color("#087F5B"))
+		_style_daily_btn(m_done, "✓ Bugün Tamam!" if m_done else "+50 🪙 • Seri: %d" % SaveManager.daily_streak, Color("#0CA678"), Color("#087F5B"))
 
 		_render_tier_tabs(Color("#1864AB"))
 		_render_world_cards(MathGenerator.get_worlds_for_tier(SaveManager.selected_tier), "math")
 
-	elif subj == "word":
+	else: # word
 		_mode_panel.visible = true
 		_mode_hint_lbl.visible = true
 		_daily_btn.visible = true
+		_special_row.visible = true
+		_spatial_btn.visible = false
+		_blitz_btn.visible = true
 		_tier_panel.visible = true
-		_sec_title_lbl.text = "Türkçe Kelime Dünyaları"
+		_sec_title_lbl.text = "📝 Kelime Dünyaları"
 		_sec_sub_lbl.text = "12 Dünya • 60 Bölüm"
 
 		var is_tiles: bool = (SaveManager.mode == "tiles")
@@ -717,13 +1116,13 @@ func _render_home() -> void:
 		_tab_mode_b_btn.text = "Harf Kutusu"
 		_style_seg_btn(_tab_mode_a_btn, not is_tiles, Color("#D9480F"), Color("#5C6F82"), Color("#FFA94D"), 14)
 		_style_seg_btn(_tab_mode_b_btn, is_tiles, Color("#D9480F"), Color("#5C6F82"), Color("#FFA94D"), 14)
-		_mode_hint_lbl.text = "Resimli bilmece ve ahşap harf taşlarıyla kolayca köprü kur!" if is_tiles else "Boşluk kaç kutuysa o kadar harfli istediğin Türkçe kelimeyi yaz!"
+		_mode_hint_lbl.text = "Resimli bilmece ve harf taşlarıyla köprü kur!" if is_tiles else "Kutular kadar harfli istediğin Türkçe kelimeyi yaz!"
 
 		var next_w: int = SaveManager.get_next_playable_level_id_for("word")
-		_quick_play_btn.text = "▶  KELİME BAŞLA" if next_w == 1 else "▶  DEVAM ET (BÖLÜM %d)" % next_w
-		_quick_play_btn.add_theme_stylebox_override("normal", _style_box(Color("#2ECC71"), 16, Color("#1E8449"), 5))
-		_quick_play_btn.add_theme_stylebox_override("hover", _style_box(Color("#38D9A9"), 16, Color("#1E8449"), 5))
-		_quick_play_btn.add_theme_stylebox_override("pressed", _style_box(Color("#27AE60"), 16, Color("#1E8449"), 1))
+		_quick_play_btn.text = "▶  KELİMEYE BAŞLA" if next_w == 1 else "▶  DEVAM ET (BÖLÜM %d)" % next_w
+		_quick_play_btn.add_theme_stylebox_override("normal", _style_box(Color("#FF922B"), 18, Color("#D9480F"), 5))
+		_quick_play_btn.add_theme_stylebox_override("hover", _style_box(Color("#FFA94D"), 18, Color("#D9480F"), 5))
+		_quick_play_btn.add_theme_stylebox_override("pressed", _style_box(Color("#F76707"), 18, Color("#D9480F"), 1))
 		_endless_best_lbl.text = "Rekor: %d" % SaveManager.best_endless
 
 		var w_done: bool = SaveManager.is_daily_done_today()
@@ -732,24 +1131,6 @@ func _render_home() -> void:
 
 		_render_tier_tabs(Color("#C85A00"))
 		_render_world_cards(LevelData.get_worlds_for_tier(SaveManager.selected_tier), "word")
-
-	else: # preschool
-		_mode_panel.visible = false
-		_mode_hint_lbl.visible = true
-		_mode_hint_lbl.text = "4–6 Yaş: Renk, şekil, ilişki, az–çok, büyük–küçük, örüntü ve sayma!"
-		_daily_btn.visible = false
-		_tier_panel.visible = false
-		_sec_title_lbl.text = "Okul Öncesi Oyun Parkı"
-		_sec_sub_lbl.text = "4 Dünya • 20 Bölüm"
-
-		var next_p: int = SaveManager.get_next_playable_level_id_for("preschool")
-		_quick_play_btn.text = "▶  OYUNA BAŞLA" if next_p == 201 else "▶  DEVAM ET (BÖLÜM %d)" % (next_p - 200)
-		_quick_play_btn.add_theme_stylebox_override("normal", _style_box(Color("#E64980"), 16, Color("#A61E4D"), 5))
-		_quick_play_btn.add_theme_stylebox_override("hover", _style_box(Color("#F06595"), 16, Color("#A61E4D"), 5))
-		_quick_play_btn.add_theme_stylebox_override("pressed", _style_box(Color("#D6336C"), 16, Color("#A61E4D"), 1))
-		_endless_best_lbl.text = "Rekor: %d" % SaveManager.best_endless_preschool
-
-		_render_world_cards(PreschoolData.PRESCHOOL_WORLDS, "preschool")
 
 
 func _style_daily_btn(done: bool, sub_txt: String, col_normal: Color, col_dark: Color) -> void:
@@ -804,29 +1185,47 @@ func _render_world_cards(worlds: Array, subj: String) -> void:
 		top.add_child(badge)
 		cv.add_child(top)
 
-		var pills := HBoxContainer.new()
-		pills.add_theme_constant_override("separation", 6)
 		var lvls: Array = world["levels"]
-		for idx in range(lvls.size()):
-			var lvl: Dictionary = lvls[idx]
-			var lid: int = int(lvl["id"])
-			var disp_num: int = lid
-			if subj == "math":
-				disp_num = lid - 100
-			elif subj == "preschool":
-				disp_num = lid - 200
-			elif subj == "logic":
-				disp_num = lid - 300
-			var st: int = SaveManager.get_level_stars(lid)
-			var st_txt: String = ("★".repeat(st)) + ("☆".repeat(3 - st))
-			var pb := _make_3d_button("%d\n%s" % [disp_num, st_txt], Color("#FEF9E7") if st > 0 else Color.WHITE, Color("#D9C98E") if st > 0 else Color("#CBD5E1"), Color("#1F2D3D"), 13, 12, 48)
-			pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			pb.pressed.connect(func():
-				SoundFX.play_ui_click()
-				_start_level(lid, subj)
-			)
-			pills.add_child(pb)
-		cv.add_child(pills)
+		if subj == "preschool":
+			var pgrid := GridContainer.new()
+			pgrid.columns = 2
+			pgrid.add_theme_constant_override("h_separation", 8)
+			pgrid.add_theme_constant_override("v_separation", 8)
+			for idx in range(lvls.size()):
+				var lvl: Dictionary = lvls[idx]
+				var lid: int = int(lvl["id"])
+				var st: int = SaveManager.get_level_stars(lid)
+				var st_txt: String = ("★".repeat(st)) + ("☆".repeat(3 - st))
+				var pb := _make_3d_button("%s\n%s" % [str(lvl["title"]), st_txt], Color("#FFF9DB") if st > 0 else Color.WHITE, Color("#F59F00") if st > 0 else Color("#CBD5E1"), Color("#1F2D3D"), 13, 14, 56)
+				pb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				pb.pressed.connect(func():
+					SoundFX.play_ui_click()
+					_start_level(lid, subj)
+				)
+				pgrid.add_child(pb)
+			cv.add_child(pgrid)
+		else:
+			var pills := HBoxContainer.new()
+			pills.add_theme_constant_override("separation", 6)
+			for idx in range(lvls.size()):
+				var lvl: Dictionary = lvls[idx]
+				var lid: int = int(lvl["id"])
+				var disp_num: int = lid
+				if subj == "math":
+					disp_num = lid - 100
+				elif subj == "logic":
+					disp_num = lid - 300
+				var st: int = SaveManager.get_level_stars(lid)
+				var st_txt: String = ("★".repeat(st)) + ("☆".repeat(3 - st))
+				var pb := _make_3d_button("%d\n%s" % [disp_num, st_txt], Color("#FEF9E7") if st > 0 else Color.WHITE, Color("#D9C98E") if st > 0 else Color("#CBD5E1"), Color("#1F2D3D"), 13, 12, 48)
+				pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				pb.pressed.connect(func():
+					SoundFX.play_ui_click()
+					_start_level(lid, subj)
+				)
+				pills.add_child(pb)
+			cv.add_child(pills)
 		card.add_child(cv)
 		_worlds_vbox.add_child(card)
 
@@ -866,6 +1265,7 @@ func _build_game_screen() -> void:
 	back_btn.custom_minimum_size = Vector2(44, 40)
 	back_btn.pressed.connect(func():
 		SoundFX.play_ui_click()
+		is_blitz = false
 		_show_screen("home")
 	)
 	hud.add_child(back_btn)
@@ -1080,6 +1480,17 @@ func _build_game_screen() -> void:
 
 
 func _on_stage_gui_input(event: InputEvent) -> void:
+	if _bridge_world.is_spatial_active():
+		if event is InputEventScreenDrag:
+			_bridge_world.rotate_spatial_cubes(event.relative)
+			return
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			_drag_active = event.pressed
+			return
+		elif event is InputEventMouseMotion and _drag_active:
+			_bridge_world.rotate_spatial_cubes(event.relative)
+			return
+		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		_bridge_world.handle_screen_tap(event.position)
 
@@ -1109,6 +1520,9 @@ func _start_level(level_id: int, subject: String = "logic") -> void:
 	active_subject = subject
 	is_endless = false
 	is_daily = false
+	is_blitz = false
+	is_adaptive = false
+	is_spatial_session = false
 	var found: Dictionary
 	if subject == "logic":
 		found = LogicData.get_level_by_id(level_id)
@@ -1130,6 +1544,9 @@ func _start_daily(subject: String = "logic") -> void:
 	active_subject = subject
 	is_endless = false
 	is_daily = true
+	is_blitz = false
+	is_adaptive = false
+	is_spatial_session = false
 	var daily: Dictionary
 	if subject == "logic":
 		daily = LogicData.get_daily_logic_level()
@@ -1144,10 +1561,89 @@ func _start_daily(subject: String = "logic") -> void:
 	_setup_current_bridge()
 
 
+func _start_spatial_3d() -> void:
+	active_subject = "logic"
+	is_endless = false
+	is_daily = false
+	is_blitz = false
+	is_adaptive = false
+	is_spatial_session = true
+	var sess: Dictionary = LogicData.get_spatial_3d_session(SaveManager.selected_tier)
+	current_world = sess["world"]
+	current_level = sess["level"]
+	_reset_session_vars()
+	_show_screen("game")
+	_setup_current_bridge()
+
+
+func _start_blitz(subject: String = "logic") -> void:
+	if subject == "preschool":
+		subject = "logic"
+	active_subject = subject
+	is_endless = false
+	is_daily = false
+	is_blitz = true
+	is_adaptive = false
+	is_spatial_session = false
+	blitz_time_left = 60.0
+	blitz_solved = 0
+	blitz_last_sec = 60
+	if subject == "logic":
+		current_world = LogicData.LOGIC_WORLDS[0]
+		current_level = {"id": -401, "title": "60 sn Zeka Hız Turu", "bridges": []}
+	elif subject == "math":
+		current_world = MathGenerator.MATH_WORLDS[0]
+		current_level = {"id": -402, "title": "60 sn Matematik Hız Turu", "bridges": []}
+	else:
+		current_world = LevelData.WORLDS[0]
+		current_level = {"id": -403, "title": "60 sn Kelime Hız Turu", "gaps": [3]}
+	_reset_session_vars()
+	_show_screen("game")
+	_setup_current_bridge()
+
+
+func _on_adaptive_training_requested(skill_meta: Dictionary) -> void:
+	_adaptive_skill_meta = skill_meta
+	var subj: String = str(skill_meta.get("subject", "logic"))
+	active_subject = subj
+	is_endless = false
+	is_daily = false
+	is_blitz = false
+	is_adaptive = true
+	is_spatial_session = false
+	if subj == "logic":
+		var sess: Dictionary = LogicData.get_adaptive_training_level(skill_meta)
+		current_world = sess["world"]
+		current_level = sess["level"]
+	elif subj == "math":
+		var kinds: Array = skill_meta.get("kinds", ["g2_mix", "g3_mul_tbl", "g4_mix4", "g5_order_intro"])
+		var m_bridges: Array[Dictionary] = []
+		for i in range(4):
+			m_bridges.append({"kind": str(kinds[i % kinds.size()]), "bonus": i == 3})
+		current_world = MathGenerator.MATH_WORLDS[mini(3, MathGenerator.MATH_WORLDS.size() - 1)]
+		current_level = {"id": -361, "title": "🎯 Matematik Antrenmanı", "grade": 4, "bridges": m_bridges}
+	elif subj == "preschool":
+		var kinds: Array = skill_meta.get("kinds", ["match_color", "relation_food", "compare_more", "pattern_ab"])
+		var p_bridges: Array[Dictionary] = []
+		for i in range(4):
+			p_bridges.append({"kind": str(kinds[i % kinds.size()]), "bonus": i == 3})
+		current_world = PreschoolData.PRESCHOOL_WORLDS[0]
+		current_level = {"id": -362, "title": "🎯 Oyun Antrenmanı", "bridges": p_bridges}
+	else:
+		current_world = LevelData.WORLDS[2]
+		current_level = {"id": -363, "title": "🎯 Kelime Antrenmanı", "gaps": [4, 5, {"len": 5, "locked": 1}, {"len": 6, "bonus": true}]}
+	_reset_session_vars()
+	_show_screen("game")
+	_setup_current_bridge()
+
+
 func _start_endless(subject: String = "logic") -> void:
 	active_subject = subject
 	is_endless = true
 	is_daily = false
+	is_blitz = false
+	is_adaptive = false
+	is_spatial_session = false
 	endless_streak = 0
 	if subject == "logic":
 		current_world = LogicData.LOGIC_WORLDS[0]
@@ -1173,13 +1669,16 @@ func _reset_session_vars() -> void:
 	used_logic_keys.clear()
 	level_words_built.clear()
 	hints_used_in_level = 0
+	mistakes_in_level = 0
 	combo_count = 0
 	session_score = 0
 	session_coins = 0
 	is_busy = false
+	_drag_active = false
 	_stage_holder.size_flags_stretch_ratio = 1.05 if active_subject == "logic" else 1.38
 	_bridge_world.set_theme(current_world["theme"])
 	_bridge_world.set_character(SaveManager.selected_char)
+	_sync_world_cosmetics()
 	_bridge_world.set_lowercase_mode(SaveManager.lowercase_mode)
 
 
@@ -1204,7 +1703,12 @@ func _setup_current_bridge() -> void:
 
 # ==================== LOGIC BRIDGE SETUP ====================
 func _setup_logic_bridge() -> void:
-	if is_endless:
+	if is_blitz:
+		var wi_b: int = (blitz_solved / 3) % LogicData.LOGIC_WORLDS.size()
+		current_world = LogicData.LOGIC_WORLDS[wi_b]
+		_bridge_world.set_theme(current_world["theme"])
+		current_logic_puzzle = LogicData.generate_blitz_puzzle(blitz_solved, used_logic_keys)
+	elif is_endless:
 		var wi: int = (endless_streak / 3) % LogicData.LOGIC_WORLDS.size()
 		current_world = LogicData.LOGIC_WORLDS[wi]
 		_bridge_world.set_theme(current_world["theme"])
@@ -1232,22 +1736,36 @@ func _setup_logic_bridge() -> void:
 			slot_letters[i] = tok
 			locked_slots[i] = tok
 
-	var is_final: bool = (not is_endless) and (bridge_index == current_level["bridges"].size() - 1)
+	var is_final: bool = (not is_endless) and (not is_blitz) and (bridge_index == current_level["bridges"].size() - 1)
 	_bridge_world.setup_bridge(gap_count, is_final, locked_slots, is_bonus_bridge, b_colors, false)
 	_bridge_world.set_slot_letters(slot_letters, -1, false)
+
+	var is_spatial: bool = (str(current_logic_puzzle.get("visual_type", "")) == "spatial_cubes")
+	_stage_holder.size_flags_stretch_ratio = 1.48 if is_spatial else 1.05
+	if is_spatial:
+		_bridge_world.show_spatial_cubes(
+			current_logic_puzzle.get("spatial_voxels", []),
+			int(current_logic_puzzle.get("spatial_cols", 3)),
+			int(current_logic_puzzle.get("spatial_rows", 3))
+		)
 
 	_render_hud()
 	_render_input_area()
 	_update_build_button()
 
-	if is_bonus_bridge:
+	if is_bonus_bridge and not is_blitz:
 		_show_banner("★", "2× Bonus Zeka Sorusu! Çift puan ve altın kazan!", "info", false)
 
 
 # ==================== WORD BRIDGE SETUP ====================
 func _setup_word_bridge() -> void:
 	var spec: Dictionary
-	if is_endless:
+	if is_blitz:
+		spec = LevelData.get_endless_gap_spec(mini(blitz_solved + 2, 10))
+		var wi_b: int = (blitz_solved / 3) % LevelData.WORLDS.size()
+		current_world = LevelData.WORLDS[wi_b]
+		_bridge_world.set_theme(current_world["theme"])
+	elif is_endless:
 		spec = LevelData.get_endless_gap_spec(endless_streak)
 		var wi: int = (endless_streak / 3) % LevelData.WORLDS.size()
 		current_world = LevelData.WORLDS[wi]
@@ -1270,7 +1788,7 @@ func _setup_word_bridge() -> void:
 	for i in range(gap_count):
 		slot_letters[i] = str(locked_slots[i]) if locked_slots.has(i) else ""
 
-	var is_final: bool = (not is_endless) and (bridge_index == current_level["gaps"].size() - 1)
+	var is_final: bool = (not is_endless) and (not is_blitz) and (bridge_index == current_level["gaps"].size() - 1)
 	_bridge_world.setup_bridge(gap_count, is_final, locked_slots, is_bonus_bridge, {}, true)
 	_bridge_world.set_slot_letters(slot_letters, -1, false)
 
@@ -1280,7 +1798,7 @@ func _setup_word_bridge() -> void:
 	_render_input_area()
 	_update_build_button()
 
-	if SaveManager.mode != "tiles":
+	if SaveManager.mode != "tiles" and not is_blitz:
 		if is_bonus_bridge and locked_count > 0:
 			_show_banner("★", "2× Bonus Köprü! Altın harfler sabit, kalan kutuları doldur!", "info", false)
 		elif is_bonus_bridge:
@@ -1293,7 +1811,12 @@ func _setup_word_bridge() -> void:
 
 # ==================== MATH BRIDGE SETUP ====================
 func _setup_math_bridge() -> void:
-	if is_endless:
+	if is_blitz:
+		var wi_b: int = (blitz_solved / 3) % MathGenerator.MATH_WORLDS.size()
+		current_world = MathGenerator.MATH_WORLDS[wi_b]
+		_bridge_world.set_theme(current_world["theme"])
+		current_math_problem = MathGenerator.generate_endless_problem(blitz_solved)
+	elif is_endless:
 		var wi: int = (endless_streak / 3) % MathGenerator.MATH_WORLDS.size()
 		current_world = MathGenerator.MATH_WORLDS[wi]
 		_bridge_world.set_theme(current_world["theme"])
@@ -1323,7 +1846,7 @@ func _setup_math_bridge() -> void:
 			locked_slots[i] = tok
 			tints[i] = Color("#74C0FC") if ops.has(tok) else Color("#FFE066")
 
-	var is_final: bool = (not is_endless) and (bridge_index == current_level["bridges"].size() - 1)
+	var is_final: bool = (not is_endless) and (not is_blitz) and (bridge_index == current_level["bridges"].size() - 1)
 	_bridge_world.setup_bridge(gap_count, is_final, locked_slots, is_bonus_bridge, tints, false)
 	_bridge_world.set_slot_letters(slot_letters, -1, false)
 
@@ -1331,9 +1854,9 @@ func _setup_math_bridge() -> void:
 	_render_input_area()
 	_update_build_button()
 
-	if is_bonus_bridge:
+	if is_bonus_bridge and not is_blitz:
 		_show_banner("★", "2× Bonus İşlem! Çift puan ve altın kazan!", "info", false)
-	elif bridge_index == 0 and not is_endless and not is_daily and int(current_level["id"]) == 101:
+	elif bridge_index == 0 and not is_endless and not is_daily and not is_blitz and int(current_level["id"]) == 101:
 		_show_banner("💡", "İşlemin sonucunu bul, köprüden geç!", "info", false)
 
 
@@ -1409,8 +1932,16 @@ func _prepare_tilebank_mode() -> void:
 func _render_hud() -> void:
 	for c in _hud_dots_hbox.get_children():
 		c.queue_free()
+	_blitz_timer_lbl = null
 
-	if is_endless:
+	if is_blitz:
+		_hud_title_lbl.text = str(current_level["title"])
+		_blitz_timer_lbl = Label.new()
+		_blitz_timer_lbl.text = "⚡ %02d sn  •  ✓ %d" % [int(ceil(blitz_time_left)), blitz_solved]
+		_blitz_timer_lbl.add_theme_font_size_override("font_size", 13)
+		_blitz_timer_lbl.add_theme_color_override("font_color", Color("#0B7285"))
+		_hud_dots_hbox.add_child(_blitz_timer_lbl)
+	elif is_endless:
 		var prefix: String = "Sonsuz Zeka" if active_subject == "logic" else ("Sonsuz Mat." if active_subject == "math" else ("Sonsuz Oyun" if active_subject == "preschool" else "Sonsuz"))
 		_hud_title_lbl.text = "%s • %s" % [prefix, current_world["name"]]
 		var sp := Label.new()
@@ -1421,7 +1952,7 @@ func _render_hud() -> void:
 	else:
 		_hud_title_lbl.text = "%s • %s" % [current_world["name"], current_level["title"]]
 		var total_b: int = current_level["gaps"].size() if active_subject == "word" else current_level["bridges"].size()
-		var cur_col: Color = Color("#7048E8") if is_daily else (Color("#0CA678") if active_subject in ["logic", "math"] else (Color("#E64980") if active_subject == "preschool" else Color("#FF9F1C")))
+		var cur_col: Color = Color("#7048E8") if (is_daily or is_adaptive) else (Color("#00A8E8") if is_spatial_session else (Color("#0CA678") if active_subject in ["logic", "math"] else (Color("#E64980") if active_subject == "preschool" else Color("#FF9F1C"))))
 		for i in range(total_b):
 			var dot := Panel.new()
 			var col: Color = Color("#2ECC71") if i < bridge_index else (cur_col if i == bridge_index else Color("#DCE4EE"))
@@ -1454,8 +1985,11 @@ func _sync_audio_buttons() -> void:
 		_game_sound_btn.text = "SES" if SaveManager.sound_enabled else "YOK"
 		_game_sound_btn.modulate = Color.WHITE if SaveManager.sound_enabled else Color(1, 1, 1, 0.55)
 	if _home_voice_btn != null:
-		_home_voice_btn.text = "SESLİ" if SaveManager.voice_enabled else "SESSİZ"
-		_home_voice_btn.modulate = Color.WHITE if SaveManager.voice_enabled else Color(1, 1, 1, 0.55)
+		_home_voice_btn.text = "🔊" if SaveManager.voice_enabled else "🔇"
+		_home_voice_btn.modulate = Color.WHITE if SaveManager.voice_enabled else Color(1, 1, 1, 0.48)
+	if _home_bgm_btn != null:
+		var bgm_on: bool = SaveManager.bgm_enabled and SaveManager.sound_enabled
+		_home_bgm_btn.modulate = Color.WHITE if bgm_on else Color(1, 1, 1, 0.45)
 
 
 func _on_speak_current_question() -> void:
@@ -1552,19 +2086,19 @@ func _render_logic_ui() -> void:
 	elif vtype == "matrix":
 		var cols: int = maxi(2, int(current_logic_puzzle.get("matrix_cols", 2)))
 		var cells: Array = current_logic_puzzle.get("matrix_cells", [])
-		var cell_sz: int = 50 if cols >= 3 else 64
-		var cell_fs: int = 22 if cols >= 3 else 28
+		var cell_sz: int = 42 if cols >= 4 else (50 if cols == 3 else 64)
+		var cell_fs: int = 19 if cols >= 4 else (22 if cols == 3 else 28)
 		var cc := CenterContainer.new()
 		var mg := GridContainer.new()
 		mg.columns = cols
-		mg.add_theme_constant_override("h_separation", 6)
-		mg.add_theme_constant_override("v_separation", 6)
+		mg.add_theme_constant_override("h_separation", 5 if cols >= 4 else 6)
+		mg.add_theme_constant_override("v_separation", 5 if cols >= 4 else 6)
 		for cell_val in cells:
 			var txt: String = str(cell_val)
 			var is_q: bool = (txt == "?")
 			var cp := PanelContainer.new()
 			cp.custom_minimum_size = Vector2(cell_sz, cell_sz)
-			cp.add_theme_stylebox_override("panel", _style_box(Color("#FFF3BF") if is_q else Color("#F1F5F9"), 12, Color("#F59F00") if is_q else Color("#CBD5E1"), 2, 2))
+			cp.add_theme_stylebox_override("panel", _style_box(Color("#FFF3BF") if is_q else Color("#F1F5F9"), 11, Color("#F59F00") if is_q else Color("#CBD5E1"), 2, 2))
 			var cl := Label.new()
 			cl.text = txt
 			cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1575,6 +2109,40 @@ func _render_logic_ui() -> void:
 			mg.add_child(cp)
 		cc.add_child(mg)
 		cv.add_child(cc)
+
+	elif vtype == "spatial_cubes":
+		var note := Label.new()
+		note.text = str(current_logic_puzzle.get("spatial_note", "👆 3D yapıyı döndürerek incele!"))
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		note.add_theme_font_size_override("font_size", 12)
+		note.add_theme_color_override("font_color", Color("#0B7285"))
+		cv.add_child(note)
+
+		var ctrl_row := HBoxContainer.new()
+		ctrl_row.add_theme_constant_override("separation", 6)
+		var rot_btn := _make_3d_button("🔄 90° Döndür", Color("#E3FAFC"), Color("#3BC9DB"), Color("#0B7285"), 12, 11, 36)
+		rot_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rot_btn.pressed.connect(func():
+			SoundFX.play_rotate()
+			_bridge_world.snap_spatial_view("rotate90")
+		)
+		var top_btn := _make_3d_button("👁️ Üstten Bak", Color("#E7F5FF"), Color("#74C0FC"), Color("#1864AB"), 12, 11, 36)
+		top_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top_btn.pressed.connect(func():
+			SoundFX.play_rotate()
+			_bridge_world.snap_spatial_view("top")
+		)
+		var iso_btn := _make_3d_button("📐 3D Açı", Color("#F3F0FF"), Color("#B197FC"), Color("#5F3DC4"), 12, 11, 36)
+		iso_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		iso_btn.pressed.connect(func():
+			SoundFX.play_rotate()
+			_bridge_world.snap_spatial_view("iso")
+		)
+		ctrl_row.add_child(rot_btn)
+		ctrl_row.add_child(top_btn)
+		ctrl_row.add_child(iso_btn)
+		cv.add_child(ctrl_row)
 
 	elif vtype == "rule_box" or vtype == "riddle":
 		var rt: String = str(current_logic_puzzle.get("rule_text", ""))
@@ -1601,12 +2169,14 @@ func _render_logic_ui() -> void:
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	var opts: Array = current_logic_puzzle.get("options", [])
+	var is_multiline_grid: bool = (str(current_logic_puzzle.get("kind", "")) == "cubes_top_view")
 	for i in range(opts.size()):
 		var txt: String = str(opts[i])
 		var elim: bool = logic_eliminated.has(i)
-		var fsize: int = 24 if txt.length() <= 3 else (18 if txt.length() <= 10 else 14)
-		var btn := _make_3d_button(txt, Color.WHITE if not elim else Color("#E2E8F0"), Color("#20C997") if not elim else Color("#CBD5E1"), Color("#1B3B6F"), fsize, 15, 62)
-		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var fsize: int = 15 if is_multiline_grid else (24 if txt.length() <= 3 else (18 if txt.length() <= 10 else 14))
+		var min_h: int = 84 if is_multiline_grid else 62
+		var btn := _make_3d_button(txt, Color.WHITE if not elim else Color("#E2E8F0"), Color("#20C997") if not elim else Color("#CBD5E1"), Color("#1B3B6F"), fsize, 15, min_h)
+		btn.autowrap_mode = TextServer.AUTOWRAP_OFF if is_multiline_grid else TextServer.AUTOWRAP_WORD_SMART
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.disabled = elim
 		if elim:
@@ -1621,19 +2191,26 @@ func _on_logic_option_tap(idx: int) -> void:
 		return
 	var ans_idx: int = int(current_logic_puzzle["answer_idx"])
 	var m_idx: int = int(current_logic_puzzle["missing_idx"])
+	var sk_cat: String = str(current_logic_puzzle.get("skill_cat", "riddle"))
+	var is_spatial: bool = (str(current_logic_puzzle.get("visual_type", "")) == "spatial_cubes")
 	if idx == ans_idx:
 		is_busy = true
+		if is_spatial:
+			_bridge_world.hide_spatial_cubes(true)
 		var tok: String = str(current_logic_puzzle["answer_bridge_token"])
 		slot_letters[m_idx] = tok
 		_bridge_world.set_slot_letters(slot_letters, m_idx, true)
 		var chip_txt: String = str(current_logic_puzzle.get("win_chip", tok))
 		level_words_built.append(chip_txt)
-		SaveManager.record_logic_solved()
+		SaveManager.record_logic_solved(is_spatial)
+		SaveManager.record_skill_attempt(sk_cat, true)
 		var grade: int = int(current_world.get("grade", 1))
 		var exp_txt: String = str(current_logic_puzzle.get("explain_text", "Mükemmel!"))
 		_award_and_cross(exp_txt, 110 + grade * 14, 10 + grade, "Harika!")
 	else:
 		logic_eliminated[idx] = true
+		mistakes_in_level += 1
+		SaveManager.record_skill_attempt(sk_cat, false)
 		combo_count = 0
 		_render_hud()
 		SoundFX.play_wobble()
@@ -2046,6 +2623,8 @@ func _on_math_choice_tap(idx: int, val: String) -> void:
 		_complete_math_success()
 	else:
 		math_eliminated[idx] = true
+		mistakes_in_level += 1
+		SaveManager.record_skill_attempt("math", false)
 		combo_count = 0
 		_render_hud()
 		SoundFX.play_wobble()
@@ -2068,9 +2647,12 @@ func _on_preschool_option_tap(idx: int) -> void:
 		var chip_txt: String = str(current_preschool_puzzle.get("win_chip", opts[idx].get("label", tok)))
 		level_words_built.append(chip_txt)
 		SaveManager.record_preschool_solved()
+		SaveManager.record_skill_attempt("preschool", true)
 		_award_and_cross(chip_txt, 100, 10, str(opts[idx].get("label", "")))
 	else:
 		preschool_eliminated[idx] = true
+		mistakes_in_level += 1
+		SaveManager.record_skill_attempt("preschool", false)
 		combo_count = 0
 		_render_hud()
 		SoundFX.play_wobble()
@@ -2081,10 +2663,15 @@ func _on_preschool_option_tap(idx: int) -> void:
 
 func _update_build_button() -> void:
 	if active_subject == "logic":
+		var is_sp: bool = (str(current_logic_puzzle.get("visual_type", "")) == "spatial_cubes")
 		if is_bonus_bridge:
-			_count_pill_lbl.text = "2× BONUS • ZEKA"
+			_count_pill_lbl.text = "2× BONUS • 3D BİLSEM" if is_sp else "2× BONUS • ZEKA"
 			_count_pill_lbl.add_theme_color_override("font_color", Color("#92400E"))
 			_count_pill_panel.add_theme_stylebox_override("panel", _style_box(Color("#FFF3BF"), 99, Color("#F59F00"), 0, 2, 0.14))
+		elif is_sp:
+			_count_pill_lbl.text = "🧊 3D KÜP • SÜRÜKLE DÖNDÜR"
+			_count_pill_lbl.add_theme_color_override("font_color", Color("#0B7285"))
+			_count_pill_panel.add_theme_stylebox_override("panel", _style_box(Color("#E3FAFC"), 99, Color("#3BC9DB"), 0, 1, 0.12))
 		else:
 			_count_pill_lbl.text = "MANTIK & ZEKA"
 			_count_pill_lbl.add_theme_color_override("font_color", Color("#087F5B"))
@@ -2146,6 +2733,8 @@ func _on_submit_bridge() -> void:
 		if math_input_str == str(current_math_problem["answer_str"]):
 			_complete_math_success()
 		else:
+			mistakes_in_level += 1
+			SaveManager.record_skill_attempt("math", false)
 			combo_count = 0
 			_render_hud()
 			SoundFX.play_wobble()
@@ -2157,6 +2746,7 @@ func _on_submit_bridge() -> void:
 		return
 	var word: String = WordDB.to_tr_upper("".join(slot_letters))
 	if not WordDB.matches_locked(word, locked_slots):
+		mistakes_in_level += 1
 		combo_count = 0
 		_render_hud()
 		SoundFX.play_wobble()
@@ -2171,6 +2761,8 @@ func _on_submit_bridge() -> void:
 		_show_banner("!", "\"%s\" kelimesini az önce kullandın! Başka %d harfli kelime dene." % [word, gap_count], "warn", true)
 		return
 	if not WordDB.is_valid_word(word, gap_count):
+		mistakes_in_level += 1
+		SaveManager.record_skill_attempt("word", false)
 		combo_count = 0
 		_render_hud()
 		SoundFX.play_wobble()
@@ -2182,6 +2774,7 @@ func _on_submit_bridge() -> void:
 	used_words_session[word] = true
 	level_words_built.append(word)
 	SaveManager.record_word(word)
+	SaveManager.record_skill_attempt("word", true)
 	var rare_count: int = WordDB.count_rare_letters(word)
 	_award_and_cross(word, gap_count * 20 + rare_count * 15, gap_count * 2 + rare_count, WordDB.to_tr_lower(word))
 
@@ -2191,6 +2784,7 @@ func _complete_math_success() -> void:
 	var solved: String = str(current_math_problem["solved_expr"])
 	level_words_built.append(solved)
 	SaveManager.record_math_solved()
+	SaveManager.record_skill_attempt("math", true)
 	var grade: int = int(current_world.get("grade", 1))
 	_award_and_cross(solved, 80 + grade * 12, 8 + grade, str(current_math_problem["answer_str"]))
 
@@ -2204,10 +2798,16 @@ func _award_and_cross(label_txt: String, base_pts: int, base_coins: int, speak_w
 	session_score += pts
 	session_coins += gained_coins
 	SaveManager.add_score_and_coins(pts, gained_coins, combo_count)
+
+	var extra_tag: String = ""
+	if is_blitz:
+		blitz_solved += 1
+		if combo_count >= 3:
+			blitz_time_left += 3.0
+			extra_tag += " • +3 sn!"
 	_render_hud()
 
 	var praise: String = PRAISE_WORDS[randi() % PRAISE_WORDS.size()]
-	var extra_tag: String = ""
 	if is_bonus_bridge:
 		extra_tag += " • 2× BONUS!"
 	if combo_count >= 2:
@@ -2219,6 +2819,14 @@ func _award_and_cross(label_txt: String, base_pts: int, base_coins: int, speak_w
 		SoundFX.play_bonus_coin()
 
 	_show_banner("★", "%s (+%d puan, +%d 🪙)%s" % [label_txt, pts, gained_coins, extra_tag], "success", false)
+	_check_achievements()
+
+	if is_blitz:
+		await get_tree().create_timer(0.38).timeout
+		if is_blitz and blitz_time_left > 0.0 and _game_screen.visible:
+			_setup_current_bridge()
+		return
+
 	SoundFX.speak_tr("%s! %s" % [speak_word, praise])
 
 	_bridge_world.trigger_crossing(
@@ -2228,10 +2836,21 @@ func _award_and_cross(label_txt: String, base_pts: int, base_coins: int, speak_w
 	)
 
 
+func _finish_blitz() -> void:
+	is_blitz = false
+	is_busy = true
+	SaveManager.record_blitz_best(active_subject, blitz_solved)
+	_check_achievements()
+	SoundFX.play_level_win()
+	var stars: int = 3 if blitz_solved >= 10 else (2 if blitz_solved >= 5 else 1)
+	_open_win_modal(stars, true)
+
+
 func _on_bridge_crossed() -> void:
 	if is_endless:
 		endless_streak += 1
 		SaveManager.record_endless_best_for(active_subject, endless_streak)
+		_check_achievements()
 		await get_tree().create_timer(0.42).timeout
 		_bridge_world.trigger_pan_next(func(): _setup_current_bridge())
 		return
@@ -2244,7 +2863,8 @@ func _on_bridge_crossed() -> void:
 	else:
 		_bridge_world.trigger_celebration()
 		SoundFX.play_level_win()
-		var stars: int = 3 if hints_used_in_level <= 1 else (2 if hints_used_in_level <= 3 else 1)
+		var penalty: int = mistakes_in_level + hints_used_in_level
+		var stars: int = 3 if penalty <= 2 else (2 if penalty <= 5 else 1)
 		if is_daily:
 			var already_done: bool = false
 			if active_subject == "logic":
@@ -2259,10 +2879,20 @@ func _on_bridge_crossed() -> void:
 			if not already_done:
 				session_score += 200
 				session_coins += 50
+		elif is_adaptive or is_spatial_session:
+			SaveManager.add_score_and_coins(120, 30, combo_count)
+			session_score += 120
+			session_coins += 30
 		else:
 			SaveManager.record_level_stars(int(current_level["id"]), stars)
+			if mistakes_in_level == 0 and hints_used_in_level == 0:
+				SaveManager.record_flawless_level()
+				SaveManager.add_score_and_coins(50, 15, combo_count)
+				session_score += 50
+				session_coins += 15
+		_check_achievements()
 		await get_tree().create_timer(0.95).timeout
-		_open_win_modal(stars)
+		_open_win_modal(stars, false)
 
 
 func _on_hint() -> void:
@@ -2457,9 +3087,82 @@ func _set_school_tier(tier_id: String) -> void:
 func _on_toggle_sound() -> void:
 	SaveManager.sound_enabled = not SaveManager.sound_enabled
 	SaveManager.save_data()
+	SoundFX.sync_bgm()
 	_sync_audio_buttons()
 	if SaveManager.sound_enabled:
 		SoundFX.play_ui_click()
+
+
+func _on_toggle_bgm() -> void:
+	SaveManager.bgm_enabled = not SaveManager.bgm_enabled
+	SaveManager.save_data()
+	SoundFX.sync_bgm()
+	_sync_audio_buttons()
+	SoundFX.play_ui_click()
+
+
+func _sync_world_cosmetics() -> void:
+	if _bridge_world != null:
+		_bridge_world.set_cosmetics(SaveManager.equipped_accessory, SaveManager.equipped_bridge, SaveManager.equipped_trail)
+
+
+func _on_cosmetics_changed() -> void:
+	_sync_world_cosmetics()
+	if _home_hero_3d != null:
+		_home_hero_3d.rebuild_hero(SaveManager.selected_char, SaveManager.equipped_accessory)
+		_home_hero_3d.trigger_joy_jump()
+	_render_home()
+
+
+func _on_profile_changed() -> void:
+	SoundFX.sync_bgm()
+	if _bridge_world != null:
+		_bridge_world.set_character(SaveManager.selected_char)
+		_sync_world_cosmetics()
+	if _home_hero_3d != null:
+		_home_hero_3d.rebuild_hero(SaveManager.selected_char, SaveManager.equipped_accessory)
+		_home_hero_3d.trigger_joy_jump()
+	_render_home()
+
+
+func _build_achievement_toast() -> void:
+	_toast_panel = PanelContainer.new()
+	_toast_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_toast_panel.offset_left = 18
+	_toast_panel.offset_right = -18
+	_toast_panel.offset_top = _safe_pad_top + 6
+	_toast_panel.visible = false
+	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_panel.add_theme_stylebox_override("panel", _style_box(Color("#FFF3BF"), 16, Color("#F59F00"), 4, 2, 0.25))
+	_toast_lbl = Label.new()
+	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_toast_lbl.add_theme_font_size_override("font_size", 14)
+	_toast_lbl.add_theme_color_override("font_color", Color("#92400E"))
+	_toast_panel.add_child(_toast_lbl)
+	add_child(_toast_panel)
+
+
+func _check_achievements() -> void:
+	var unlocked: Array[Dictionary] = AchievementData.check_and_unlock_all()
+	if not unlocked.is_empty():
+		_show_achievement_toast_list(unlocked)
+
+
+func _show_achievement_toast_list(list: Array) -> void:
+	if list.is_empty() or _toast_panel == null:
+		return
+	var first: Dictionary = list[0]
+	var extra_txt: String = " (+%d rozet daha!)" % (list.size() - 1) if list.size() > 1 else ""
+	_toast_lbl.text = "🏆 Başarım Açıldı: %s %s (+%d 🪙)%s" % [first["icon"], first["title"], int(first["reward"]), extra_txt]
+	_toast_panel.visible = true
+	_toast_panel.modulate = Color(1, 1, 1, 0)
+	var tw := create_tween()
+	tw.tween_property(_toast_panel, "modulate:a", 1.0, 0.22)
+	_toast_timer = 3.6
+	SoundFX.play_achievement()
+	if _home_screen != null and _home_screen.visible:
+		_render_home()
 
 
 func _on_toggle_voice() -> void:
@@ -2579,6 +3282,10 @@ func _build_win_modal() -> void:
 	words_box.add_child(wb_vb)
 	vb.add_child(words_box)
 
+	_win_share_btn = _make_3d_button("📋 Skoru Kopyala & Paylaş", Color("#E7F5FF"), Color("#74C0FC"), Color("#1864AB"), 14, 14, 42)
+	_win_share_btn.pressed.connect(_on_share_win_card)
+	vb.add_child(_win_share_btn)
+
 	_win_next_btn = _make_3d_button("SONRAKİ BÖLÜM →", Color("#0CA678"), Color("#087F5B"), Color.WHITE, 18, 16, 54)
 	_win_next_btn.pressed.connect(func():
 		SoundFX.play_ui_click()
@@ -2598,7 +3305,13 @@ func _build_win_modal() -> void:
 	rep.pressed.connect(func():
 		SoundFX.play_ui_click()
 		_modal_win.visible = false
-		if is_daily:
+		if int(current_level.get("id", 0)) <= -400:
+			_start_blitz(active_subject)
+		elif is_spatial_session:
+			_start_spatial_3d()
+		elif is_adaptive:
+			_on_adaptive_training_requested(_adaptive_skill_meta)
+		elif is_daily:
 			_start_daily(active_subject)
 		else:
 			_start_level(int(current_level["id"]), active_subject)
@@ -2615,9 +3328,42 @@ func _build_win_modal() -> void:
 	vb.add_child(row)
 
 
-func _open_win_modal(stars: int) -> void:
-	_win_title_lbl.text = "Günlük Egzersiz Tamam!" if is_daily else "%s Tamam!" % current_level["title"]
-	_win_sub_lbl.text = "%s köprülerini başarıyla geçtin!" % current_world["name"]
+func _on_share_win_card() -> void:
+	SoundFX.play_ui_click()
+	var date_s: String = Time.get_date_string_from_system()
+	var blocks: String = "🟩".repeat(mini(level_words_built.size(), 10))
+	if blocks == "":
+		blocks = "🌉"
+	var card_txt: String = "🧠 ZekaKöprü 3D (%s)\n%s\n%s | 🔥 Seri: %d gün | 🪙 +%d" % [
+		date_s,
+		_win_title_lbl.text,
+		blocks,
+		SaveManager.daily_streak,
+		session_coins
+	]
+	DisplayServer.clipboard_set(card_txt)
+	_win_share_btn.text = "✓ Panoya Kopyalandı!"
+
+
+func _open_win_modal(stars: int, was_blitz: bool = false) -> void:
+	_win_share_btn.text = "📋 Skoru Kopyala & Paylaş"
+	if was_blitz:
+		_win_title_lbl.text = "⚡ Süre Doldu! %d Soru Çözdün!" % blitz_solved
+		_win_sub_lbl.text = "Hız Turu Rekorun: %d soru" % SaveManager.get_blitz_best_for(active_subject)
+	elif is_daily:
+		_win_title_lbl.text = "Günlük Egzersiz Tamam!"
+		var fz_note: String = " • 🧊 Seri Koruyucu aktif oldu!" if SaveManager.last_streak_saved_by_freeze else ""
+		_win_sub_lbl.text = "Günlük Seri: %d gün%s" % [SaveManager.daily_streak, fz_note]
+	elif is_spatial_session:
+		_win_title_lbl.text = "🧊 3D BİLSEM Turu Tamam!"
+		_win_sub_lbl.text = "3D mekânsal zeka antrenmanı +30 🪙 bonus!"
+	elif is_adaptive:
+		_win_title_lbl.text = "🎯 Kişisel Antrenman Tamam!"
+		_win_sub_lbl.text = "Zayıf konun güçlendi +30 🪙 bonus!"
+	else:
+		_win_title_lbl.text = "%s Tamam!" % current_level["title"]
+		var flaw_txt: String = " • 💎 Kusursuz (+15 🪙)!" if (mistakes_in_level == 0 and hints_used_in_level == 0) else ""
+		_win_sub_lbl.text = "%s köprülerini geçtin!%s" % [current_world["name"], flaw_txt]
 	_win_stars_lbl.text = ("★".repeat(stars)) + ("☆".repeat(3 - stars))
 	_win_reward_lbl.text = "+%d Puan  •  +%d 🪙 Altın" % [session_score, session_coins]
 	_win_list_title_lbl.text = "Çözdüğün Bulmacalar:" if active_subject == "logic" else ("Çözdüğün İşlemler:" if active_subject == "math" else ("Başardığın Görevler:" if active_subject == "preschool" else "Kurduğun Kelimeler:"))
@@ -2631,137 +3377,11 @@ func _open_win_modal(stars: int) -> void:
 		if active_subject == "word":
 			chip.pressed.connect(func(): SoundFX.speak_tr(WordDB.to_tr_lower(w)))
 		_win_words_flow.add_child(chip)
-	_win_next_btn.visible = (not is_daily) and (_get_next_id_for_active() > 0)
+	_win_next_btn.visible = (not is_daily) and (not was_blitz) and (not is_adaptive) and (not is_spatial_session) and (_get_next_id_for_active() > 0)
 	_modal_win.visible = true
-
-
-func _build_wordbook_modal() -> void:
-	_modal_wordbook = _make_modal_overlay()
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_modal_wordbook.add_child(center)
-
-	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(460, 580)
-	card.add_theme_stylebox_override("panel", _style_box(Color.WHITE, 26, Color("#DCE6F0"), 4, 0, 0.25))
-	center.add_child(card)
-
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
-	card.add_child(vb)
-
-	var hd := HBoxContainer.new()
-	var t := Label.new()
-	t.text = "📊 Profil & Kelime Defterim"
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	t.add_theme_font_size_override("font_size", 20)
-	t.add_theme_color_override("font_color", Color("#1F2D3D"))
-	var cl := _make_3d_button("✕", Color("#EDF2F7"), Color("#CBD5E1"), Color("#475569"), 16, 10, 38)
-	cl.custom_minimum_size = Vector2(40, 38)
-	cl.pressed.connect(func(): _modal_wordbook.visible = false)
-	hd.add_child(t)
-	hd.add_child(cl)
-	vb.add_child(hd)
-
-	_wb_summary_lbl = Label.new()
-	_wb_summary_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_wb_summary_lbl.add_theme_font_size_override("font_size", 13)
-	_wb_summary_lbl.add_theme_color_override("font_color", Color("#5C6F82"))
-	vb.add_child(_wb_summary_lbl)
-
-	var sc := ScrollContainer.new()
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vb.add_child(sc)
-
-	_wb_content_vbox = VBoxContainer.new()
-	_wb_content_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_wb_content_vbox.add_theme_constant_override("separation", 10)
-	sc.add_child(_wb_content_vbox)
-
-
-func _open_wordbook() -> void:
-	for c in _wb_content_vbox.get_children():
-		c.queue_free()
-
-	var rank: Dictionary = SaveManager.get_brain_rank()
-	var rank_card := PanelContainer.new()
-	rank_card.add_theme_stylebox_override("panel", _style_box(Color("#E6FCF5"), 16, Color("#20C997"), 2, 2))
-	var rvb := VBoxContainer.new()
-	rvb.add_theme_constant_override("separation", 4)
-	var rt := Label.new()
-	rt.text = "%s  %s  (%d XP)" % [rank["emoji"], rank["title"], int(rank["xp"])]
-	rt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rt.add_theme_font_size_override("font_size", 18)
-	rt.add_theme_color_override("font_color", Color("#087F5B"))
-	var rs := Label.new()
-	rs.text = "En İyi Kombo: x%d  •  Günlük Seri: %d  •  Toplam Puan: %d" % [maxi(1, SaveManager.best_combo), SaveManager.daily_streak, SaveManager.total_score]
-	rs.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rs.add_theme_font_size_override("font_size", 12)
-	rs.add_theme_color_override("font_color", Color("#1F2D3D"))
-	rvb.add_child(rt)
-	rvb.add_child(rs)
-	rank_card.add_child(rvb)
-	_wb_content_vbox.add_child(rank_card)
-
-	var stats_grid := GridContainer.new()
-	stats_grid.columns = 2
-	stats_grid.add_theme_constant_override("h_separation", 8)
-	stats_grid.add_theme_constant_override("v_separation", 8)
-	for st_item in [
-		{"t": "🧠 Mantık", "v": "%d bulmaca" % SaveManager.logic_solved_count, "bg": "#E6FCF5", "fg": "#087F5B"},
-		{"t": "🔢 Matematik", "v": "%d işlem" % SaveManager.math_solved_count, "bg": "#E7F5FF", "fg": "#1864AB"},
-		{"t": "📝 Kelime", "v": "%d kelime" % SaveManager.discovered_words.size(), "bg": "#FFF4E6", "fg": "#C85A00"},
-		{"t": "🧸 Okul Öncesi", "v": "%d oyun" % SaveManager.preschool_solved_count, "bg": "#FFF0F6", "fg": "#A61E4D"}
-	]:
-		var sp := PanelContainer.new()
-		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sp.add_theme_stylebox_override("panel", _style_box(Color(st_item["bg"]), 12, Color(st_item["fg"]), 0, 1))
-		var svb := VBoxContainer.new()
-		var sl1 := Label.new()
-		sl1.text = str(st_item["t"])
-		sl1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		sl1.add_theme_font_size_override("font_size", 13)
-		sl1.add_theme_color_override("font_color", Color(st_item["fg"]))
-		var sl2 := Label.new()
-		sl2.text = str(st_item["v"])
-		sl2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		sl2.add_theme_font_size_override("font_size", 15)
-		sl2.add_theme_color_override("font_color", Color("#1F2D3D"))
-		svb.add_child(sl1)
-		svb.add_child(sl2)
-		sp.add_child(svb)
-		stats_grid.add_child(sp)
-	_wb_content_vbox.add_child(stats_grid)
-
-	var words: Array[String] = SaveManager.discovered_words
-	_wb_summary_lbl.text = "Tüm ZekaKöprü ilerlemen ve keşfettiğin kelimeler burada saklanır!"
-	if not words.is_empty():
-		for ln in range(2, 10):
-			var grp: Array[String] = []
-			for w in words:
-				if w.length() == ln:
-					grp.append(w)
-			if grp.is_empty():
-				continue
-			grp.sort()
-			var gt := Label.new()
-			gt.text = "%d Harfli Kelimeler (%d)" % [ln, grp.size()]
-			gt.add_theme_font_size_override("font_size", 15)
-			gt.add_theme_color_override("font_color", Color("#1B3B6F"))
-			_wb_content_vbox.add_child(gt)
-			var flow := HFlowContainer.new()
-			flow.add_theme_constant_override("h_separation", 8)
-			flow.add_theme_constant_override("v_separation", 8)
-			for w in grp:
-				var chip := _make_3d_button(w, Color("#F7BE60"), Color("#B06A1E"), Color.WHITE, 14, 99, 34)
-				chip.pressed.connect(func():
-					SoundFX.play_ui_click()
-					SoundFX.speak_tr(WordDB.to_tr_lower(w))
-				)
-				flow.add_child(chip)
-			_wb_content_vbox.add_child(flow)
-
-	_modal_wordbook.visible = true
+	_modal_win.modulate = Color(1, 1, 1, 0)
+	var tw := create_tween()
+	tw.tween_property(_modal_win, "modulate:a", 1.0, 0.18)
 
 
 func _build_chars_modal() -> void:
@@ -2830,12 +3450,18 @@ func _open_chars_modal() -> void:
 		btn.disabled = not unlocked
 		if unlocked:
 			btn.pressed.connect(func():
-				SoundFX.play_hint()
+				SoundFX.play_hero_cheer()
 				SaveManager.selected_char = cid
 				SaveManager.save_data()
 				_bridge_world.set_character(cid)
+				if _home_hero_3d != null:
+					_home_hero_3d.rebuild_hero(cid, SaveManager.equipped_accessory)
+					_home_hero_3d.trigger_joy_jump()
 				_render_home()
 				_open_chars_modal()
 			)
 		_chars_grid.add_child(btn)
 	_modal_chars.visible = true
+	_modal_chars.modulate = Color(1, 1, 1, 0)
+	var tw := create_tween()
+	tw.tween_property(_modal_chars, "modulate:a", 1.0, 0.16)
