@@ -115,10 +115,13 @@ var _home_voice_btn: Button
 var _home_sound_btn: Button
 
 var _hub_view: VBoxContainer
+var _hero_vp: SubViewport
 var _home_hero_3d: HomeHero3D
 var _hero_speech_lbl: Label
 var _hero_greet_idx: int = 0
 var _academy_grid: GridContainer
+var _hub_grid_sig: String = ""
+var _home_tw: Tween
 
 var _academy_scroll: ScrollContainer
 var _academy_body: VBoxContainer
@@ -128,6 +131,8 @@ var _acad_title_lbl: Label
 var _acad_sub_lbl: Label
 var _acad_progress_bar: ProgressBar
 var _acad_stars_lbl: Label
+var _acad_persona_pill: PanelContainer
+var _acad_persona_lbl: Label
 var _mode_panel: PanelContainer
 var _tab_mode_a_btn: Button
 var _tab_mode_b_btn: Button
@@ -141,6 +146,7 @@ var _daily_title_lbl: Label
 var _daily_sub_lbl: Label
 var _special_row: HBoxContainer
 var _spatial_btn: Button
+var _spatial_title_lbl: Label
 var _blitz_btn: Button
 var _blitz_best_lbl: Label
 var _sec_title_lbl: Label
@@ -148,6 +154,10 @@ var _sec_sub_lbl: Label
 var _tier_panel: PanelContainer
 var _tier_btns: Dictionary = {}
 var _worlds_vbox: VBoxContainer
+var _world_group_cache: Dictionary = {}
+var _cached_stars_version: Dictionary = {}
+var _stars_revision: int = 0
+var _onboarding_ui: OnboardingUI
 var _wb_btn: Button
 var _ach_nav_btn: Button
 var _blitz_timer_lbl: Label
@@ -215,9 +225,37 @@ func _ready() -> void:
 	_extra_modals.profile_changed.connect(_on_profile_changed)
 	_extra_modals.adaptive_training_requested.connect(_on_adaptive_training_requested)
 	_extra_modals.achievements_unlocked.connect(_show_achievement_toast_list)
+	_extra_modals.new_profile_wizard_requested.connect(func():
+		_home_screen.visible = false
+		_onboarding_ui.open_wizard(true, true, false)
+		_sync_3d_viewports()
+	)
+	_extra_modals.edit_preferences_requested.connect(func():
+		_home_screen.visible = false
+		_onboarding_ui.open_wizard(true, false, true)
+		_sync_3d_viewports()
+	)
+	_onboarding_ui = OnboardingUI.new()
+	_onboarding_ui.setup(_font_bold, _safe_pad_top, _safe_pad_bottom)
+	_onboarding_ui.onboarding_finished.connect(_on_onboarding_finished)
+	_onboarding_ui.onboarding_cancelled.connect(_on_onboarding_cancelled)
+	add_child(_onboarding_ui)
 	_build_achievement_toast()
 	_sync_world_cosmetics()
-	_show_screen("home")
+	if not SaveManager.onboarding_completed:
+		_home_screen.visible = false
+		_game_screen.visible = false
+		_onboarding_ui.open_wizard(false, false, false)
+		_sync_3d_viewports()
+	else:
+		var prof: Dictionary = SaveManager.get_active_profile()
+		var pref_subj: String = str(prof.get("preferred_subject", ""))
+		if pref_subj in ["preschool", "logic", "math", "word"]:
+			SaveManager.selected_subject = pref_subj
+			_home_page = "academy"
+		else:
+			_home_page = "hub"
+		_show_screen("home")
 	if get_viewport() != null:
 		get_viewport().size_changed.connect(_on_safe_area_changed)
 	call_deferred("_on_safe_area_changed")
@@ -226,7 +264,14 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if _extra_modals != null and _extra_modals.is_any_open():
+		if _onboarding_ui != null and _onboarding_ui.visible:
+			if _onboarding_ui.can_cancel():
+				_onboarding_ui.visible = false
+				_on_onboarding_cancelled()
+				SoundFX.play_ui_click()
+			else:
+				get_tree().quit()
+		elif _extra_modals != null and _extra_modals.is_any_open():
 			_extra_modals.close_all()
 			SoundFX.play_ui_click()
 		elif _modal_win != null and _modal_win.visible:
@@ -371,7 +416,9 @@ func _on_safe_area_changed() -> void:
 	if _game_dock_sb != null:
 		_game_dock_sb.content_margin_bottom = _safe_pad_bottom + 10
 	if _toast_panel != null:
-		_toast_panel.offset_top = _safe_pad_top + 6
+		_toast_panel.offset_top = _safe_pad_top + 50
+	if _onboarding_ui != null:
+		_onboarding_ui.set_safe_margins(_safe_pad_top, _safe_pad_bottom)
 
 
 func _style_box(bg: Color, radius: int = 16, border_col: Color = Color(0, 0, 0, 0), b_bottom: int = 0, b_all: int = 0, shadow_a: float = 0.0) -> StyleBoxFlat:
@@ -549,15 +596,15 @@ func _build_home_screen() -> void:
 	hero_vp_cont.gui_input.connect(_on_home_hero_tap)
 	hero_stage.add_child(hero_vp_cont)
 
-	var hero_vp := SubViewport.new()
-	hero_vp.own_world_3d = true
-	hero_vp.handle_input_locally = false
-	hero_vp.msaa_3d = Viewport.MSAA_DISABLED
-	hero_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	hero_vp_cont.add_child(hero_vp)
+	_hero_vp = SubViewport.new()
+	_hero_vp.own_world_3d = true
+	_hero_vp.handle_input_locally = false
+	_hero_vp.msaa_3d = Viewport.MSAA_DISABLED
+	_hero_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	hero_vp_cont.add_child(_hero_vp)
 
 	_home_hero_3d = HomeHero3D.new()
-	hero_vp.add_child(_home_hero_3d)
+	_hero_vp.add_child(_home_hero_3d)
 
 	# Floating Brand Pill on Top of 3D Stage
 	var brand_pill := PanelContainer.new()
@@ -672,6 +719,23 @@ func _build_home_screen() -> void:
 	_acad_banner_card.add_child(ab_hb)
 	_academy_body.add_child(_acad_banner_card)
 
+	# Personalized recommendation banner pill (shown when profile matches this academy)
+	_acad_persona_pill = PanelContainer.new()
+	_acad_persona_pill.visible = false
+	var ap_sb := _style_box(Color("#FFF9DB"), 14, Color("#FFD43B"), 2, 1)
+	ap_sb.content_margin_left = 10
+	ap_sb.content_margin_right = 10
+	ap_sb.content_margin_top = 5
+	ap_sb.content_margin_bottom = 5
+	_acad_persona_pill.add_theme_stylebox_override("panel", ap_sb)
+	_acad_persona_lbl = Label.new()
+	_acad_persona_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_acad_persona_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_acad_persona_lbl.add_theme_font_size_override("font_size", 12)
+	_acad_persona_lbl.add_theme_color_override("font_color", Color("#92400E"))
+	_acad_persona_pill.add_child(_acad_persona_lbl)
+	_academy_body.add_child(_acad_persona_pill)
+
 	# Primary CTA
 	_quick_play_btn = _make_3d_button("▶  OYUNA DEVAM ET", Color("#0CA678"), Color("#087F5B"), Color.WHITE, 18, 18, 56)
 	_quick_play_btn.pressed.connect(func():
@@ -777,17 +841,17 @@ func _build_home_screen() -> void:
 	sp_vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	sp_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sp_vb.add_theme_constant_override("separation", 1)
-	var sp_t := Label.new()
-	sp_t.text = "🧊 3D Küp & BİLSEM"
-	sp_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sp_t.add_theme_font_size_override("font_size", 14)
-	sp_t.add_theme_color_override("font_color", Color.WHITE)
+	_spatial_title_lbl = Label.new()
+	_spatial_title_lbl.text = "🧊 3D Küp & BİLSEM"
+	_spatial_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_spatial_title_lbl.add_theme_font_size_override("font_size", 14)
+	_spatial_title_lbl.add_theme_color_override("font_color", Color.WHITE)
 	var sp_s := Label.new()
 	sp_s.text = "Döndür & Say • +30 🪙"
 	sp_s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sp_s.add_theme_font_size_override("font_size", 11)
 	sp_s.add_theme_color_override("font_color", Color("#E3FAFC"))
-	sp_vb.add_child(sp_t)
+	sp_vb.add_child(_spatial_title_lbl)
 	sp_vb.add_child(sp_s)
 	_spatial_btn.add_child(sp_vb)
 	_spatial_btn.pressed.connect(func():
@@ -921,9 +985,56 @@ func _on_home_hero_tap(event: InputEvent) -> void:
 func _animate_home_transition(target: Control) -> void:
 	if target == null:
 		return
-	target.modulate = Color(1, 1, 1, 0)
-	var tw := create_tween()
-	tw.tween_property(target, "modulate:a", 1.0, 0.18)
+	if _home_tw != null and _home_tw.is_valid():
+		_home_tw.kill()
+	target.modulate = Color(1, 1, 1, 0.80)
+	_home_tw = create_tween()
+	_home_tw.tween_property(target, "modulate:a", 1.0, 0.07)
+
+
+func _sync_3d_viewports() -> void:
+	var onb_open: bool = (_onboarding_ui != null and _onboarding_ui.visible)
+	var hero_active: bool = (not onb_open) and (_home_screen != null and _home_screen.visible and _home_page == "hub")
+	var game_active: bool = (not onb_open) and (_game_screen != null and _game_screen.visible)
+	if _hero_vp != null:
+		_hero_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if hero_active else SubViewport.UPDATE_DISABLED
+	if _home_hero_3d != null:
+		_home_hero_3d.set_active(hero_active)
+	if _subvp != null:
+		_subvp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if game_active else SubViewport.UPDATE_DISABLED
+	if _bridge_world != null:
+		_bridge_world.set_active(game_active)
+
+
+func _on_onboarding_finished(prof: Dictionary) -> void:
+	if _onboarding_ui != null:
+		_onboarding_ui.visible = false
+	_stars_revision += 1
+	_hub_grid_sig = ""
+	SoundFX.sync_bgm()
+	if _bridge_world != null:
+		_bridge_world.set_character(SaveManager.selected_char)
+		_sync_world_cosmetics()
+	if _home_hero_3d != null:
+		_home_hero_3d.rebuild_hero(SaveManager.selected_char, SaveManager.equipped_accessory)
+	var pref_subj: String = str(prof.get("preferred_subject", SaveManager.selected_subject))
+	if pref_subj in ["preschool", "logic", "math", "word"]:
+		SaveManager.selected_subject = pref_subj
+	_home_page = "academy"
+	_hero_greet_idx = 0
+	_show_screen("home")
+	if _toast_panel != null:
+		var persona: String = str(prof.get("persona_title", ""))
+		_toast_lbl.text = "🎉 Hoş geldin %s! %s profilin hazır!" % [str(prof.get("name", "Kaşif")), persona]
+		_toast_panel.visible = true
+		_toast_panel.modulate = Color(1, 1, 1, 0)
+		var tw := create_tween()
+		tw.tween_property(_toast_panel, "modulate:a", 1.0, 0.16)
+		_toast_timer = 3.8
+
+
+func _on_onboarding_cancelled() -> void:
+	_show_screen("home")
 
 
 func _get_academy_card_meta(subj_id: String) -> Dictionary:
@@ -936,7 +1047,7 @@ func _get_academy_card_meta(subj_id: String) -> Dictionary:
 func _open_academy_page(subj_id: String) -> void:
 	SoundFX.play_ui_click()
 	SaveManager.selected_subject = subj_id
-	SaveManager.save_data()
+	SaveManager.save_data_deferred()
 	_home_page = "academy"
 	_render_home()
 	_academy_scroll.scroll_vertical = 0
@@ -965,8 +1076,11 @@ func _render_home() -> void:
 	_home_back_btn.visible = not is_hub
 	_home_profile_btn.visible = is_hub
 	_home_stars_pill.visible = is_hub
+	_sync_3d_viewports()
 
 	var ac_meta: Dictionary = _get_academy_card_meta(subj)
+	var pref_subj: String = str(prof.get("preferred_subject", ""))
+	var persona_txt: String = str(prof.get("persona_title", ""))
 
 	if is_hub:
 		# Vibrant, cheerful main Hub palette
@@ -978,88 +1092,124 @@ func _render_home() -> void:
 			_home_hero_3d.rebuild_hero(SaveManager.selected_char, SaveManager.equipped_accessory)
 		var ch_info: Dictionary = LevelData.get_character(SaveManager.selected_char)
 		if _hero_greet_idx == 0:
-			_hero_speech_lbl.text = "%s %s: Merhaba %s! (%s %s) ✨" % [ch_info["emoji"], ch_info["name"], prof["name"], rank["emoji"], rank["title"]]
+			var tag_s: String = persona_txt if persona_txt != "" else ("%s %s" % [rank["emoji"], rank["title"]])
+			_hero_speech_lbl.text = "%s %s: Merhaba %s! (%s) ✨" % [ch_info["emoji"], ch_info["name"], prof["name"], tag_s]
 
-		# Build 4 Big Joyful Colorful Academy Cards
-		for c in _academy_grid.get_children():
-			c.queue_free()
-		for ac in ACADEMY_CARDS:
-			var aid: String = str(ac["id"])
-			var col: Color = Color(str(ac["color"]))
-			var dk: Color = Color(str(ac["dark"]))
-			var st_have: int = SaveManager.get_subject_stars(aid)
-			var st_max: int = int(ac["max_stars"])
+		# Order ACADEMY_CARDS by user's personalized ordered_subjects
+		var ordered_cards: Array[Dictionary] = []
+		var ord_ids: Array = prof.get("ordered_subjects", [])
+		for oid in ord_ids:
+			var os: String = str(oid)
+			for ac_i in ACADEMY_CARDS:
+				if str(ac_i["id"]) == os and not ordered_cards.has(ac_i):
+					ordered_cards.append(ac_i)
+		for ac_i in ACADEMY_CARDS:
+			if not ordered_cards.has(ac_i):
+				ordered_cards.append(ac_i)
 
-			var btn := Button.new()
-			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			btn.custom_minimum_size = Vector2(0, 146)
-			btn.focus_mode = Control.FOCUS_NONE
-			btn.add_theme_stylebox_override("normal", _style_box(col, 22, dk, 6, 0, 0.14))
-			btn.add_theme_stylebox_override("hover", _style_box(col.lightened(0.06), 22, dk, 6, 0, 0.14))
-			btn.add_theme_stylebox_override("pressed", _style_box(col.darkened(0.08), 22, dk, 2, 0, 0.06))
-			btn.pressed.connect(func(): _open_academy_page(aid))
+		var new_sig: String = "%s|%d|%s" % [str(ord_ids), _stars_revision, pref_subj]
+		if new_sig != _hub_grid_sig or _academy_grid.get_child_count() == 0:
+			_hub_grid_sig = new_sig
+			for c in _academy_grid.get_children():
+				c.queue_free()
+			for ac in ordered_cards:
+				var aid: String = str(ac["id"])
+				var col: Color = Color(str(ac["color"]))
+				var dk: Color = Color(str(ac["dark"]))
+				var st_have: int = SaveManager.get_subject_stars(aid)
+				var st_max: int = int(ac["max_stars"])
+				var is_rec: bool = (aid == pref_subj and pref_subj != "")
 
-			var pad := MarginContainer.new()
-			pad.set_anchors_preset(Control.PRESET_FULL_RECT)
-			pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			pad.add_theme_constant_override("margin_left", 10)
-			pad.add_theme_constant_override("margin_right", 10)
-			pad.add_theme_constant_override("margin_top", 10)
-			pad.add_theme_constant_override("margin_bottom", 12)
-			btn.add_child(pad)
+				var btn := Button.new()
+				btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+				btn.custom_minimum_size = Vector2(0, 146)
+				btn.focus_mode = Control.FOCUS_NONE
+				btn.add_theme_stylebox_override("normal", _style_box(col, 22, dk, 6, 0, 0.14))
+				btn.add_theme_stylebox_override("hover", _style_box(col.lightened(0.06), 22, dk, 6, 0, 0.14))
+				btn.add_theme_stylebox_override("pressed", _style_box(col.darkened(0.08), 22, dk, 2, 0, 0.06))
+				btn.pressed.connect(func(): _open_academy_page(aid))
 
-			var vb := VBoxContainer.new()
-			vb.alignment = BoxContainer.ALIGNMENT_CENTER
-			vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			vb.add_theme_constant_override("separation", 5)
+				var pad := MarginContainer.new()
+				pad.set_anchors_preset(Control.PRESET_FULL_RECT)
+				pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				pad.add_theme_constant_override("margin_left", 10)
+				pad.add_theme_constant_override("margin_right", 10)
+				pad.add_theme_constant_override("margin_top", 8)
+				pad.add_theme_constant_override("margin_bottom", 10)
+				btn.add_child(pad)
 
-			var ico_badge := PanelContainer.new()
-			ico_badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-			ico_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			ico_badge.add_theme_stylebox_override("panel", _style_box(Color(1, 1, 1, 0.24), 99))
-			var ico := Label.new()
-			ico.text = str(ac["icon"])
-			ico.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			ico.add_theme_font_size_override("font_size", 36)
-			ico_badge.add_child(ico)
+				var vb := VBoxContainer.new()
+				vb.alignment = BoxContainer.ALIGNMENT_CENTER
+				vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				vb.add_theme_constant_override("separation", 4)
 
-			var nm := Label.new()
-			nm.text = str(ac["name"])
-			nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			nm.add_theme_font_size_override("font_size", 17)
-			nm.add_theme_color_override("font_color", Color.WHITE)
+				var ico_badge := PanelContainer.new()
+				ico_badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+				ico_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				ico_badge.add_theme_stylebox_override("panel", _style_box(Color(1, 1, 1, 0.24), 99))
+				var ico := Label.new()
+				ico.text = str(ac["icon"])
+				ico.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				ico.add_theme_font_size_override("font_size", 36)
+				ico_badge.add_child(ico)
 
-			var ds := Label.new()
-			ds.text = str(ac["desc"])
-			ds.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			ds.add_theme_font_size_override("font_size", 11)
-			ds.add_theme_color_override("font_color", Color(1, 1, 1, 0.94))
+				var nm := Label.new()
+				nm.text = str(ac["name"])
+				nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				nm.add_theme_font_size_override("font_size", 17)
+				nm.add_theme_color_override("font_color", Color.WHITE)
 
-			var st_bar := ProgressBar.new()
-			st_bar.min_value = 0
-			st_bar.max_value = st_max
-			st_bar.value = st_have
-			st_bar.show_percentage = false
-			st_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			st_bar.custom_minimum_size = Vector2(0, 7)
-			st_bar.add_theme_stylebox_override("background", _style_box(Color(0, 0, 0, 0.18), 99))
-			st_bar.add_theme_stylebox_override("fill", _style_box(Color("#FFE066"), 99))
+				var ds := Label.new()
+				ds.text = str(ac["desc"])
+				ds.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				ds.add_theme_font_size_override("font_size", 11)
+				ds.add_theme_color_override("font_color", Color(1, 1, 1, 0.94))
 
-			var st_l := Label.new()
-			st_l.text = "★ %d / %d" % [st_have, st_max]
-			st_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			st_l.add_theme_font_size_override("font_size", 11)
-			st_l.add_theme_color_override("font_color", Color("#FFF9DB"))
+				var st_bar := ProgressBar.new()
+				st_bar.min_value = 0
+				st_bar.max_value = st_max
+				st_bar.value = st_have
+				st_bar.show_percentage = false
+				st_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				st_bar.custom_minimum_size = Vector2(0, 7)
+				st_bar.add_theme_stylebox_override("background", _style_box(Color(0, 0, 0, 0.18), 99))
+				st_bar.add_theme_stylebox_override("fill", _style_box(Color("#FFE066"), 99))
 
-			vb.add_child(ico_badge)
-			vb.add_child(nm)
-			vb.add_child(ds)
-			vb.add_child(st_bar)
-			vb.add_child(st_l)
-			pad.add_child(vb)
-			_academy_grid.add_child(btn)
+				var st_l := Label.new()
+				st_l.text = "★ %d / %d" % [st_have, st_max]
+				st_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				st_l.add_theme_font_size_override("font_size", 11)
+				st_l.add_theme_color_override("font_color", Color("#FFF9DB"))
+
+				vb.add_child(ico_badge)
+				vb.add_child(nm)
+				vb.add_child(ds)
+				vb.add_child(st_bar)
+				vb.add_child(st_l)
+				pad.add_child(vb)
+
+				if is_rec:
+					var rec_pill := PanelContainer.new()
+					rec_pill.set_anchors_preset(Control.PRESET_CENTER_TOP)
+					rec_pill.grow_horizontal = Control.GROW_DIRECTION_BOTH
+					rec_pill.offset_top = 8
+					rec_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+					var rpsb := _style_box(Color("#FFE066"), 99)
+					rpsb.content_margin_left = 8
+					rpsb.content_margin_right = 8
+					rpsb.content_margin_top = 2
+					rpsb.content_margin_bottom = 2
+					rec_pill.add_theme_stylebox_override("panel", rpsb)
+					var rl := Label.new()
+					rl.text = "⭐ SANA ÖZEL"
+					rl.add_theme_font_size_override("font_size", 10)
+					rl.add_theme_color_override("font_color", Color("#7C4700"))
+					rec_pill.add_child(rl)
+					btn.add_child(rec_pill)
+
+				_academy_grid.add_child(btn)
 		return
 
 	# ==================== PAGE 2: ACADEMY-SPECIFIC SUB-PAGE ====================
@@ -1079,10 +1229,17 @@ func _render_home() -> void:
 	_acad_progress_bar.value = st_have_a
 	_acad_stars_lbl.text = "★ %d/%d" % [st_have_a, st_max_a]
 
+	if subj == pref_subj and persona_txt != "":
+		_acad_persona_pill.visible = true
+		_acad_persona_lbl.text = "⭐ %s • Tercihlerine göre senin için önerilen alan!" % persona_txt
+	else:
+		_acad_persona_pill.visible = false
+
 	_blitz_best_lbl.text = "Rekor: %d soru" % SaveManager.get_blitz_best_for(subj)
 
-	for c in _worlds_vbox.get_children():
-		c.queue_free()
+	var prof_talents: Array = prof.get("talents", [])
+	if _spatial_title_lbl != null:
+		_spatial_title_lbl.text = "⭐ 3D Küp (Sana Özel!)" if prof_talents.has("spatial") else "🧊 3D Küp & BİLSEM"
 
 	if subj == "preschool":
 		# Okul Öncesi: 4–6 yaşa özel sade, iri ikonlu, simetrik ve neşeli oyun kartları
@@ -1101,7 +1258,7 @@ func _render_home() -> void:
 		_quick_play_btn.add_theme_stylebox_override("pressed", _style_box(Color("#27AE60"), 18, Color("#1E8449"), 1))
 		_endless_best_lbl.text = "Karışık Sürpriz • Rekor: %d" % SaveManager.best_endless_preschool
 
-		_render_world_cards(PreschoolData.PRESCHOOL_WORLDS, "preschool")
+		_show_cached_world_cards("preschool", "all", PreschoolData.PRESCHOOL_WORLDS)
 
 	elif subj == "logic":
 		_mode_panel.visible = false
@@ -1126,7 +1283,7 @@ func _render_home() -> void:
 		_style_daily_btn(l_done, "✓ Bugün Tamam!" if l_done else "+50 🪙 • Seri: %d" % SaveManager.daily_streak, Color("#7048E8"), Color("#4B2BA8"))
 
 		_render_tier_tabs(Color("#087F5B"))
-		_render_world_cards(LogicData.get_worlds_for_tier(SaveManager.selected_tier), "logic")
+		_show_cached_world_cards("logic", SaveManager.selected_tier, LogicData.get_worlds_for_tier(SaveManager.selected_tier))
 
 	elif subj == "math":
 		_mode_panel.visible = true
@@ -1158,7 +1315,7 @@ func _render_home() -> void:
 		_style_daily_btn(m_done, "✓ Bugün Tamam!" if m_done else "+50 🪙 • Seri: %d" % SaveManager.daily_streak, Color("#0CA678"), Color("#087F5B"))
 
 		_render_tier_tabs(Color("#1864AB"))
-		_render_world_cards(MathGenerator.get_worlds_for_tier(SaveManager.selected_tier), "math")
+		_show_cached_world_cards("math", SaveManager.selected_tier, MathGenerator.get_worlds_for_tier(SaveManager.selected_tier))
 
 	else: # word
 		_mode_panel.visible = true
@@ -1190,7 +1347,7 @@ func _render_home() -> void:
 		_style_daily_btn(w_done, "✓ Bugün Tamam!" if w_done else "+50 🪙 • Seri: %d" % SaveManager.daily_streak, Color("#F08C00"), Color("#C85A00"))
 
 		_render_tier_tabs(Color("#C85A00"))
-		_render_world_cards(LevelData.get_worlds_for_tier(SaveManager.selected_tier), "word")
+		_show_cached_world_cards("word", SaveManager.selected_tier, LevelData.get_worlds_for_tier(SaveManager.selected_tier))
 
 
 func _style_daily_btn(done: bool, sub_txt: String, col_normal: Color, col_dark: Color) -> void:
@@ -1212,7 +1369,28 @@ func _render_tier_tabs(accent: Color) -> void:
 		_style_seg_btn(tb, str(tid) == active_tier, accent, Color("#4A607A"), accent, 13)
 
 
-func _render_world_cards(worlds: Array, subj: String) -> void:
+func _show_cached_world_cards(subj: String, tier_key: String, worlds: Array) -> void:
+	var cache_key: String = "%s:%s" % [subj, tier_key]
+	for k in _world_group_cache.keys():
+		var gb: VBoxContainer = _world_group_cache[k]
+		gb.visible = (k == cache_key)
+	if _world_group_cache.has(cache_key):
+		if int(_cached_stars_version.get(cache_key, -1)) != _stars_revision:
+			_populate_world_cards_into(_world_group_cache[cache_key], worlds, subj)
+			_cached_stars_version[cache_key] = _stars_revision
+		return
+	var group_box := VBoxContainer.new()
+	group_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	group_box.add_theme_constant_override("separation", 10)
+	_worlds_vbox.add_child(group_box)
+	_world_group_cache[cache_key] = group_box
+	_populate_world_cards_into(group_box, worlds, subj)
+	_cached_stars_version[cache_key] = _stars_revision
+
+
+func _populate_world_cards_into(target_box: VBoxContainer, worlds: Array, subj: String) -> void:
+	for old_c in target_box.get_children():
+		old_c.queue_free()
 	for world in worlds:
 		var theme_d: Dictionary = world["theme"]
 		var lvls: Array = world["levels"]
@@ -1366,7 +1544,7 @@ func _render_world_cards(worlds: Array, subj: String) -> void:
 				pills.add_child(pb)
 			cv.add_child(pills)
 		card.add_child(cv)
-		_worlds_vbox.add_child(card)
+		target_box.add_child(card)
 
 
 # ==================== GAME SCREEN ====================
@@ -1471,7 +1649,7 @@ func _build_game_screen() -> void:
 	_subvp.own_world_3d = true
 	_subvp.handle_input_locally = false
 	_subvp.msaa_3d = Viewport.MSAA_DISABLED
-	_subvp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_subvp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_subvp_container.add_child(_subvp)
 
 	var bw_scene: PackedScene = load("res://scenes/BridgeWorld3D.tscn")
@@ -1653,6 +1831,8 @@ func _show_screen(name_id: String) -> void:
 	_game_screen.visible = (name_id == "game")
 	if name_id == "home":
 		_render_home()
+	else:
+		_sync_3d_viewports()
 
 
 func _start_level(level_id: int, subject: String = "logic") -> void:
@@ -3024,6 +3204,7 @@ func _on_bridge_crossed() -> void:
 			session_coins += 30
 		else:
 			SaveManager.record_level_stars(int(current_level["id"]), stars)
+			_stars_revision += 1
 			if mistakes_in_level == 0 and hints_used_in_level == 0:
 				SaveManager.record_flawless_level()
 				SaveManager.add_score_and_coins(50, 15, combo_count)
@@ -3192,7 +3373,7 @@ func _hide_banner() -> void:
 func _set_subject(subj: String) -> void:
 	SoundFX.play_ui_click()
 	SaveManager.selected_subject = subj
-	SaveManager.save_data()
+	SaveManager.save_data_deferred()
 	_render_home()
 
 
@@ -3202,7 +3383,7 @@ func _on_submode_a() -> void:
 		SaveManager.math_mode = "keypad"
 	else:
 		SaveManager.mode = "free"
-	SaveManager.save_data()
+	SaveManager.save_data_deferred()
 	_render_home()
 
 
@@ -3212,20 +3393,20 @@ func _on_submode_b() -> void:
 		SaveManager.math_mode = "choices"
 	else:
 		SaveManager.mode = "tiles"
-	SaveManager.save_data()
+	SaveManager.save_data_deferred()
 	_render_home()
 
 
 func _set_school_tier(tier_id: String) -> void:
 	SoundFX.play_ui_click()
 	SaveManager.selected_tier = tier_id
-	SaveManager.save_data()
+	SaveManager.save_data_deferred()
 	_render_home()
 
 
 func _on_toggle_sound() -> void:
 	SaveManager.sound_enabled = not SaveManager.sound_enabled
-	SaveManager.save_data()
+	SaveManager.save_data_deferred()
 	SoundFX.sync_bgm()
 	_sync_audio_buttons()
 	if SaveManager.sound_enabled:
@@ -3234,7 +3415,7 @@ func _on_toggle_sound() -> void:
 
 func _on_toggle_bgm() -> void:
 	SaveManager.bgm_enabled = not SaveManager.bgm_enabled
-	SaveManager.save_data()
+	SaveManager.save_data_deferred()
 	SoundFX.sync_bgm()
 	_sync_audio_buttons()
 	SoundFX.play_ui_click()
@@ -3254,6 +3435,8 @@ func _on_cosmetics_changed() -> void:
 
 
 func _on_profile_changed() -> void:
+	_stars_revision += 1
+	_hub_grid_sig = ""
 	SoundFX.sync_bgm()
 	if _bridge_world != null:
 		_bridge_world.set_character(SaveManager.selected_char)
@@ -3261,6 +3444,12 @@ func _on_profile_changed() -> void:
 	if _home_hero_3d != null:
 		_home_hero_3d.rebuild_hero(SaveManager.selected_char, SaveManager.equipped_accessory)
 		_home_hero_3d.trigger_joy_jump()
+	var prof: Dictionary = SaveManager.get_active_profile()
+	var pref_subj: String = str(prof.get("preferred_subject", ""))
+	if pref_subj in ["preschool", "logic", "math", "word"]:
+		SaveManager.selected_subject = pref_subj
+		_home_page = "academy"
+	_hero_greet_idx = 0
 	_render_home()
 
 
@@ -3269,7 +3458,7 @@ func _build_achievement_toast() -> void:
 	_toast_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	_toast_panel.offset_left = 18
 	_toast_panel.offset_right = -18
-	_toast_panel.offset_top = _safe_pad_top + 6
+	_toast_panel.offset_top = _safe_pad_top + 50
 	_toast_panel.visible = false
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_panel.add_theme_stylebox_override("panel", _style_box(Color("#FFF3BF"), 16, Color("#F59F00"), 4, 2, 0.25))
@@ -3306,7 +3495,7 @@ func _show_achievement_toast_list(list: Array) -> void:
 
 func _on_toggle_voice() -> void:
 	SaveManager.voice_enabled = not SaveManager.voice_enabled
-	SaveManager.save_data()
+	SaveManager.save_data_deferred()
 	_sync_audio_buttons()
 	SoundFX.play_ui_click()
 	if SaveManager.voice_enabled:
@@ -3316,7 +3505,7 @@ func _on_toggle_voice() -> void:
 func _on_toggle_case() -> void:
 	SoundFX.play_ui_click()
 	SaveManager.lowercase_mode = not SaveManager.lowercase_mode
-	SaveManager.save_data()
+	SaveManager.save_data_deferred()
 	_bridge_world.set_lowercase_mode(SaveManager.lowercase_mode)
 	_render_hud()
 	_render_input_area()
@@ -3325,7 +3514,7 @@ func _on_toggle_case() -> void:
 func _on_toggle_layout() -> void:
 	SoundFX.play_ui_click()
 	SaveManager.kb_layout = "q" if SaveManager.kb_layout == "abc" else "abc"
-	SaveManager.save_data()
+	SaveManager.save_data_deferred()
 	_render_hud()
 	_render_keyboard()
 
@@ -3335,7 +3524,7 @@ func _on_toggle_math_mode() -> void:
 		return
 	SoundFX.play_ui_click()
 	SaveManager.math_mode = "choices" if SaveManager.math_mode == "keypad" else "keypad"
-	SaveManager.save_data()
+	SaveManager.save_data_deferred()
 	_render_hud()
 	_render_input_area()
 	_update_build_button()
@@ -3578,7 +3767,7 @@ func _open_chars_modal() -> void:
 	for ch in LevelData.CHARACTERS:
 		var cid: String = str(ch["id"])
 		var req: int = int(ch["stars_required"])
-		var unlocked: bool = total_stars >= req
+		var unlocked: bool = SaveManager.is_character_unlocked(cid, req)
 		var selected: bool = SaveManager.selected_char == cid
 		var bg: Color = Color("#EBFBEE") if selected else (Color.WHITE if unlocked else Color("#F1F5F9"))
 		var bcol: Color = Color("#2ECC71") if selected else Color("#CBD5E1")

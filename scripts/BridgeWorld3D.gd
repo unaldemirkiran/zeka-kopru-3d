@@ -101,15 +101,16 @@ var _is_panning: bool = false
 var _pan_t: float = 0.0
 var _on_pan_done_cb: Callable = Callable()
 
+var _last_prop_type: String = ""
 # Fonts
 var _font_bold: Font
 
 
 func _ready() -> void:
 	_font_bold = load("res://assets/fonts/Nunito-ExtraBold.ttf")
-	var emoji_font := SystemFont.new()
-	emoji_font.font_names = PackedStringArray(["Noto Color Emoji", "Segoe UI Emoji", "Apple Color Emoji", "DejaVu Sans"])
-	if _font_bold is FontFile:
+	if _font_bold is FontFile and (_font_bold as FontFile).fallbacks.is_empty():
+		var emoji_font := SystemFont.new()
+		emoji_font.font_names = PackedStringArray(["Noto Color Emoji", "Segoe UI Emoji", "Apple Color Emoji", "DejaVu Sans"])
 		(_font_bold as FontFile).fallbacks = [emoji_font]
 	theme = LevelData.WORLDS[0]["theme"]
 	_build_environment()
@@ -170,7 +171,7 @@ func _build_environment() -> void:
 	_sun_light.rotation_degrees = Vector3(-48.0, 32.0, 0.0)
 	_sun_light.light_color = Color(1.0, 0.97, 0.90)
 	_sun_light.light_energy = 1.15
-	_sun_light.shadow_enabled = true
+	_sun_light.shadow_enabled = not (OS.has_feature("android") or OS.has_feature("ios"))
 	_sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	_sun_light.shadow_bias = 0.04
 	_sun_light.shadow_normal_bias = 0.8
@@ -397,19 +398,29 @@ func set_theme(new_theme: Dictionary) -> void:
 		_butterfly.visible = (pt in ["forest", "river", "meadow"])
 	if _world_env != null and _world_env.environment != null:
 		_world_env.environment.ambient_light_energy = 0.90 if pt in ["space", "volcano"] else 0.76
-	_rebuild_weather(pt)
+	if pt != _last_prop_type:
+		_last_prop_type = pt
+		_rebuild_weather(pt)
+
+
+func set_active(active: bool) -> void:
+	set_process(active)
 
 
 func set_character(char_id: String) -> void:
+	if char_id == character_id and _hero_root != null:
+		return
 	character_id = char_id
 	_rebuild_hero()
 
 
 func set_cosmetics(new_acc: String, new_bridge: String, new_trail: String) -> void:
+	var acc_changed: bool = (new_acc != accessory_id)
 	accessory_id = new_acc
 	bridge_skin_id = new_bridge
 	trail_id = new_trail
-	_rebuild_hero_accessory()
+	if acc_changed:
+		_rebuild_hero_accessory()
 
 
 func is_spatial_active() -> bool:

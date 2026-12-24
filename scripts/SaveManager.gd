@@ -7,6 +7,23 @@ const PROFILES_META_PATH: String = "user://kopru_kur_3d_profiles.json"
 
 const PROFILE_AVATARS: Array[String] = ["🦊", "🐼", "🐰", "🦉", "🐧", "🐱", "🤖", "🐉", "🦁", "🦄", "🚀", "🌟"]
 
+const HOBBY_OPTIONS: Array[Dictionary] = [
+	{"id": "uzay", "icon": "🚀", "name": "Uzay & Bilim", "weights": {"logic": 2, "math": 2}, "char": "robot"},
+	{"id": "hayvanlar", "icon": "🐾", "name": "Hayvanlar & Doğa", "weights": {"preschool": 2, "word": 1, "logic": 1}, "char": "fox"},
+	{"id": "sanat", "icon": "🎨", "name": "Resim & Renkler", "weights": {"preschool": 2, "logic": 1, "word": 1}, "char": "bunny"},
+	{"id": "oyun", "icon": "🧩", "name": "Bulmaca & Strateji", "weights": {"logic": 3, "math": 1}, "char": "owl"},
+	{"id": "kitap", "icon": "📚", "name": "Hikâye & Kitap", "weights": {"word": 3}, "char": "cat"},
+	{"id": "spor", "icon": "⚡", "name": "Spor & Hız", "weights": {"math": 2, "logic": 1}, "char": "dragon"}
+]
+
+const TALENT_OPTIONS: Array[Dictionary] = [
+	{"id": "spatial", "icon": "🧊", "name": "3D Küp & Şekiller", "subject": "logic", "desc": "Görsel & 3D mekânsal zeka"},
+	{"id": "logic", "icon": "🧠", "name": "Mantık & Şifre", "subject": "logic", "desc": "Sudoku, örüntü & akıl yürütme"},
+	{"id": "math", "icon": "🔢", "name": "Sayılar & Hesap", "subject": "math", "desc": "4 işlem & hızlı matematik"},
+	{"id": "word", "icon": "📝", "name": "Kelime & Bilmece", "subject": "word", "desc": "Harf köprüsü & kelime hazinesi"},
+	{"id": "match", "icon": "🎈", "name": "Eşleştirme & Renk", "subject": "preschool", "desc": "Şekil, hayvan & sayı eşleme"}
+]
+
 const SKILL_META: Array[Dictionary] = [
 	{"id": "seq", "name": "Sayı Dizileri", "icon": "📈", "subject": "logic", "kinds": ["seq_easy", "seq_mid", "seq_fib_sq", "seq_step2"]},
 	{"id": "matrix", "name": "Matris & Sudoku", "icon": "🔲", "subject": "logic", "kinds": ["matrix_2x2", "matrix_3x3_latin", "matrix_num_sum", "sudoku_4x4"]},
@@ -22,6 +39,8 @@ const SKILL_META: Array[Dictionary] = [
 # Multi-Profile Registry
 var profiles: Array[Dictionary] = []
 var active_profile_id: String = "p1"
+var onboarding_completed: bool = false
+var _save_dirty: bool = false
 
 # Core Progress State
 var stars_by_level: Dictionary = {}
@@ -44,6 +63,7 @@ var flawless_levels_count: int = 0
 
 # Preferences
 var selected_char: String = "fox"
+var unlocked_chars: Array[String] = ["fox"]
 var selected_tier: String = "ilkokul"
 var selected_subject: String = "logic"  # "logic" | "math" | "word" | "preschool"
 var math_mode: String = "keypad"         # "keypad" | "choices"
@@ -83,8 +103,68 @@ func _ready() -> void:
 
 
 # ==================== MULTI-PROFILE SYSTEM ====================
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if _save_dirty:
+			save_data()
+
+
+func _legacy_save_has_progress() -> bool:
+	if not FileAccess.file_exists(LEGACY_SAVE_PATH):
+		return false
+	var f := FileAccess.open(LEGACY_SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return false
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return false
+	var st: Variant = parsed.get("stars_by_level", {})
+	var has_stars: bool = (typeof(st) == TYPE_DICTIONARY and not (st as Dictionary).is_empty())
+	var has_score: bool = int(parsed.get("total_score", 0)) > 0
+	var has_coins: bool = int(parsed.get("coins", 0)) > 0
+	return has_stars or has_score or has_coins
+
+
+func _normalize_profile_dict(item: Dictionary) -> Dictionary:
+	var hobbies_arr: Array[String] = []
+	var raw_h: Variant = item.get("hobbies", [])
+	if typeof(raw_h) == TYPE_ARRAY:
+		for h in raw_h:
+			var hs: String = str(h)
+			if hs != "" and not hobbies_arr.has(hs):
+				hobbies_arr.append(hs)
+	var talents_arr: Array[String] = []
+	var raw_t: Variant = item.get("talents", [])
+	if typeof(raw_t) == TYPE_ARRAY:
+		for t in raw_t:
+			var ts: String = str(t)
+			if ts != "" and not talents_arr.has(ts):
+				talents_arr.append(ts)
+	var ord_arr: Array[String] = []
+	var raw_o: Variant = item.get("ordered_subjects", [])
+	if typeof(raw_o) == TYPE_ARRAY:
+		for o in raw_o:
+			var os: String = str(o)
+			if os != "" and not ord_arr.has(os):
+				ord_arr.append(os)
+	return {
+		"id": str(item.get("id", "p1")),
+		"name": str(item.get("name", "Kaşif")),
+		"avatar": str(item.get("avatar", "🦊")),
+		"tier": str(item.get("tier", "ilkokul")),
+		"starter_char": str(item.get("starter_char", "fox")),
+		"hobbies": hobbies_arr,
+		"talents": talents_arr,
+		"preferred_subject": str(item.get("preferred_subject", "")),
+		"ordered_subjects": ord_arr,
+		"persona_title": str(item.get("persona_title", ""))
+	}
+
+
 func _load_profiles_meta() -> void:
 	profiles.clear()
+	var has_explicit_onboarding: bool = false
 	if FileAccess.file_exists(PROFILES_META_PATH):
 		var f := FileAccess.open(PROFILES_META_PATH, FileAccess.READ)
 		if f != null:
@@ -92,19 +172,21 @@ func _load_profiles_meta() -> void:
 			f.close()
 			if typeof(parsed) == TYPE_DICTIONARY:
 				active_profile_id = str(parsed.get("active_profile_id", "p1"))
+				if (parsed as Dictionary).has("onboarding_completed"):
+					onboarding_completed = bool(parsed.get("onboarding_completed", false))
+					has_explicit_onboarding = true
 				var raw_p: Variant = parsed.get("profiles", [])
 				if typeof(raw_p) == TYPE_ARRAY:
 					for item in raw_p:
 						if typeof(item) == TYPE_DICTIONARY and str(item.get("id", "")) != "":
-							profiles.append({
-								"id": str(item["id"]),
-								"name": str(item.get("name", "Kaşif")),
-								"avatar": str(item.get("avatar", "🦊")),
-								"tier": str(item.get("tier", "ilkokul"))
-							})
+							profiles.append(_normalize_profile_dict(item))
+	if not has_explicit_onboarding:
+		onboarding_completed = _legacy_save_has_progress()
 	if profiles.is_empty():
-		profiles.append({"id": "p1", "name": "Kaşif 1", "avatar": "🦊", "tier": "ilkokul"})
+		profiles.append(_normalize_profile_dict({"id": "p1", "name": "Kaşif 1", "avatar": "🦊", "tier": "ilkokul"}))
 		active_profile_id = "p1"
+		_save_profiles_meta()
+	elif not has_explicit_onboarding and onboarding_completed:
 		_save_profiles_meta()
 	var found_active: bool = false
 	for p in profiles:
@@ -121,9 +203,165 @@ func _save_profiles_meta() -> void:
 		return
 	f.store_string(JSON.stringify({
 		"active_profile_id": active_profile_id,
+		"onboarding_completed": onboarding_completed,
 		"profiles": profiles
 	}))
 	f.close()
+
+
+func compute_recommendations(tier: String, hobbies: Array, talents: Array) -> Dictionary:
+	var scores: Dictionary = {"logic": 0, "math": 0, "word": 0, "preschool": 0}
+	var first_hobby_icon: String = "🌟"
+	var first_hobby_word: String = "Zeka"
+	var hobby_name_map: Dictionary = {
+		"uzay": "Uzay",
+		"hayvanlar": "Doğa",
+		"sanat": "Sanat",
+		"oyun": "Strateji",
+		"kitap": "Hikâye",
+		"spor": "Hız"
+	}
+	var first_h_set: bool = false
+	for hid in hobbies:
+		var hs: String = str(hid)
+		for ho in HOBBY_OPTIONS:
+			if str(ho["id"]) == hs:
+				if not first_h_set:
+					first_hobby_icon = str(ho["icon"])
+					first_hobby_word = str(hobby_name_map.get(hs, "Zeka"))
+					first_h_set = true
+				var ws: Dictionary = ho["weights"]
+				for wk in ws.keys():
+					scores[wk] = int(scores.get(wk, 0)) + int(ws[wk])
+				break
+
+	var talent_title_map: Dictionary = {
+		"spatial": "3D Küp Kaşifi",
+		"logic": "Mantık Dehası",
+		"math": "Sayı Ustası",
+		"word": "Kelime Bilgesi",
+		"match": "Renk & Şekil Dostu"
+	}
+	var first_talent_title: String = "Köprü Kaşifi"
+	var first_t_set: bool = false
+	for tid in talents:
+		var ts: String = str(tid)
+		for to in TALENT_OPTIONS:
+			if str(to["id"]) == ts:
+				if not first_t_set:
+					first_talent_title = str(talent_title_map.get(ts, "Köprü Kaşifi"))
+					first_t_set = true
+				var s_id: String = str(to["subject"])
+				scores[s_id] = int(scores.get(s_id, 0)) + 5
+				break
+
+	if tier == "okul_oncesi":
+		scores["preschool"] = int(scores["preschool"]) + 10
+	elif not (talents.size() == 1 and str(talents[0]) == "match"):
+		scores["preschool"] = int(scores["preschool"]) - 3
+
+	var ordered: Array[String] = ["logic", "math", "word", "preschool"]
+	if tier == "okul_oncesi":
+		ordered = ["preschool", "logic", "math", "word"]
+	ordered.sort_custom(func(a: String, b: String) -> bool:
+		return int(scores[a]) > int(scores[b])
+	)
+	var pref: String = ordered[0]
+	var persona: String = "%s %s & %s" % [first_hobby_icon, first_hobby_word, first_talent_title]
+	return {
+		"preferred_subject": pref,
+		"ordered_subjects": ordered,
+		"persona_title": persona
+	}
+
+
+func apply_onboarding_profile(p_name: String, avatar: String, char_id: String, tier: String, hobbies: Array, talents: Array, as_new_profile: bool = false) -> Dictionary:
+	var clean_name: String = p_name.strip_edges()
+	if clean_name == "":
+		clean_name = "Kaşif" if not as_new_profile else ("Kaşif %d" % (profiles.size() + 1))
+	clean_name = clean_name.substr(0, 16)
+	var clean_avatar: String = avatar if avatar != "" else "🦊"
+	var clean_char: String = char_id if char_id != "" else "fox"
+	var clean_tier: String = tier if tier in ["okul_oncesi", "ilkokul", "ortaokul", "lise"] else "ilkokul"
+
+	var h_arr: Array[String] = []
+	for h in hobbies:
+		var hs: String = str(h)
+		if hs != "" and not h_arr.has(hs):
+			h_arr.append(hs)
+	var t_arr: Array[String] = []
+	for t in talents:
+		var ts: String = str(t)
+		if ts != "" and not t_arr.has(ts):
+			t_arr.append(ts)
+
+	var rec: Dictionary = compute_recommendations(clean_tier, h_arr, t_arr)
+
+	if as_new_profile and profiles.size() < 4:
+		var new_id: String = "p%d" % (int(Time.get_unix_time_from_system()) % 100000 + profiles.size() + 2)
+		profiles.append(_normalize_profile_dict({
+			"id": new_id,
+			"name": clean_name,
+			"avatar": clean_avatar,
+			"tier": clean_tier,
+			"starter_char": clean_char,
+			"hobbies": h_arr,
+			"talents": t_arr,
+			"preferred_subject": rec["preferred_subject"],
+			"ordered_subjects": rec["ordered_subjects"],
+			"persona_title": rec["persona_title"]
+		}))
+		_save_profiles_meta()
+		switch_profile(new_id)
+	else:
+		var updated_found: bool = false
+		for i in range(profiles.size()):
+			if str(profiles[i]["id"]) == active_profile_id:
+				profiles[i] = _normalize_profile_dict({
+					"id": active_profile_id,
+					"name": clean_name,
+					"avatar": clean_avatar,
+					"tier": clean_tier,
+					"starter_char": clean_char,
+					"hobbies": h_arr,
+					"talents": t_arr,
+					"preferred_subject": rec["preferred_subject"],
+					"ordered_subjects": rec["ordered_subjects"],
+					"persona_title": rec["persona_title"]
+				})
+				updated_found = true
+				break
+		if not updated_found:
+			profiles.append(_normalize_profile_dict({
+				"id": active_profile_id,
+				"name": clean_name,
+				"avatar": clean_avatar,
+				"tier": clean_tier,
+				"starter_char": clean_char,
+				"hobbies": h_arr,
+				"talents": t_arr,
+				"preferred_subject": rec["preferred_subject"],
+				"ordered_subjects": rec["ordered_subjects"],
+				"persona_title": rec["persona_title"]
+			}))
+
+	if not unlocked_chars.has(clean_char):
+		unlocked_chars.append(clean_char)
+	selected_char = clean_char
+	selected_subject = str(rec["preferred_subject"])
+	selected_tier = "ilkokul" if clean_tier == "okul_oncesi" else clean_tier
+	math_mode = "choices" if (clean_tier in ["okul_oncesi", "ilkokul"] or h_arr.has("sanat")) else "keypad"
+	mode = "tiles" if (clean_tier in ["okul_oncesi", "ilkokul"] or h_arr.has("oyun")) else "free"
+	if coins == 0 and get_total_stars() == 0:
+		coins = 50
+	onboarding_completed = true
+	_save_profiles_meta()
+	save_data()
+	return get_active_profile()
+
+
+func is_character_unlocked(char_id: String, stars_req: int) -> bool:
+	return get_total_stars() >= stars_req or unlocked_chars.has(char_id)
 
 
 func get_active_profile() -> Dictionary:
@@ -212,6 +450,7 @@ func _reset_in_memory_state() -> void:
 	spatial_solved_count = 0
 	flawless_levels_count = 0
 	selected_char = "fox"
+	unlocked_chars = ["fox"]
 	selected_tier = "ilkokul"
 	selected_subject = "logic"
 	math_mode = "keypad"
@@ -284,6 +523,10 @@ func load_data() -> void:
 	flawless_levels_count = int(parsed.get("flawless_levels_count", 0))
 
 	selected_char = str(parsed.get("selected_char", "fox"))
+	unlocked_chars = _parse_str_array(parsed.get("unlocked_chars", ["fox"]), "fox")
+	var act_starter: String = str(get_active_profile().get("starter_char", "fox"))
+	if act_starter != "" and not unlocked_chars.has(act_starter):
+		unlocked_chars.append(act_starter)
 	selected_tier = str(parsed.get("selected_tier", "ilkokul"))
 	selected_subject = str(parsed.get("selected_subject", "logic"))
 	math_mode = str(parsed.get("math_mode", "keypad"))
@@ -349,7 +592,20 @@ func _parse_str_array(raw: Variant, required_default: String) -> Array[String]:
 	return out
 
 
+func save_data_deferred() -> void:
+	if not _save_dirty:
+		_save_dirty = true
+		call_deferred("_flush_deferred_save")
+
+
+func _flush_deferred_save() -> void:
+	if _save_dirty:
+		_save_dirty = false
+		save_data()
+
+
 func save_data() -> void:
+	_save_dirty = false
 	var data: Dictionary = {
 		"stars_by_level": stars_by_level,
 		"discovered_words": discovered_words,
@@ -369,6 +625,7 @@ func save_data() -> void:
 		"spatial_solved_count": spatial_solved_count,
 		"flawless_levels_count": flawless_levels_count,
 		"selected_char": selected_char,
+		"unlocked_chars": unlocked_chars,
 		"selected_tier": selected_tier,
 		"selected_subject": selected_subject,
 		"math_mode": math_mode,

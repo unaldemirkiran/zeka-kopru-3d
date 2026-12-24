@@ -3,7 +3,7 @@ extends Node
 ## ZekaKöprü 3D — Marimba SFX, 4 Katmanlı Neşeli 16 sn Fon Müziği (BGM), TTS Ses Kısma & Android Titreşim
 
 const SAMPLE_RATE: int = 22050
-const BGM_SAMPLE_RATE: int = 22050
+const BGM_SAMPLE_RATE: int = 16000
 const BGM_NORMAL_DB: float = -10.0
 const BGM_DUCK_DB: float = -21.0
 const POOL_SIZE: int = 6
@@ -13,6 +13,9 @@ var _next_player: int = 0
 var _streams: Dictionary = {}
 var _bgm_player: AudioStreamPlayer
 var _bgm_built: bool = false
+var _bgm_generating: bool = false
+var _bgm_task_id: int = -1
+var _exiting: bool = false
 var _duck_timer: float = 0.0
 var _tr_voice_id: String = ""
 var _tts_checked: bool = false
@@ -40,10 +43,45 @@ func _process(delta: float) -> void:
 		_bgm_player.volume_db = lerpf(_bgm_player.volume_db, BGM_NORMAL_DB, minf(1.0, delta * 3.5))
 
 
+func _exit_tree() -> void:
+	_exiting = true
+	if _bgm_task_id >= 0:
+		WorkerThreadPool.wait_for_task_completion(_bgm_task_id)
+		_bgm_task_id = -1
+
+
 func _init_bgm() -> void:
-	if not _bgm_built:
-		_bgm_built = true
-		_bgm_player.stream = _make_cheerful_bgm_loop()
+	if not _bgm_built and not _bgm_generating:
+		_bgm_generating = true
+		_bgm_task_id = WorkerThreadPool.add_task(Callable(self, "_generate_bgm_worker"))
+	else:
+		sync_bgm()
+
+
+func _generate_bgm_worker() -> void:
+	var result: Dictionary = _make_cheerful_bgm_pcm()
+	if not _exiting:
+		call_deferred("_on_bgm_pcm_ready", result["pcm"], int(result["sample_count"]))
+
+
+func _on_bgm_pcm_ready(pcm: PackedByteArray, sample_count: int) -> void:
+	if _bgm_task_id >= 0:
+		WorkerThreadPool.wait_for_task_completion(_bgm_task_id)
+		_bgm_task_id = -1
+	if _exiting:
+		return
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = BGM_SAMPLE_RATE
+	wav.stereo = false
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = sample_count
+	wav.data = pcm
+	if _bgm_player != null:
+		_bgm_player.stream = wav
+	_bgm_built = true
+	_bgm_generating = false
 	sync_bgm()
 
 
@@ -155,24 +193,56 @@ func _build_sounds() -> void:
 	])
 
 
-func _add_synth_note(samples: PackedFloat32Array, sample_count: int, sr: int, start_t: float, dur: float, freq: float, vol: float, attack_s: float, decay_pow: float, h2: float, h3: float, trem_hz: float = 0.0) -> void:
+static func _add_synth_note(samples: PackedFloat32Array, sample_count: int, sr: int, start_t: float, dur: float, freq: float, vol: float, attack_s: float, decay_pow: float, h2: float, h3: float, trem_hz: float = 0.0) -> void:
 	var start_idx: int = int(start_t * float(sr))
 	var len_idx: int = int(dur * float(sr))
+	if len_idx <= 0:
+		return
 	var att_idx: float = maxf(1.0, attack_s * float(sr))
-	var phase: float = 0.0
+	var inv_att: float = 1.0 / att_idx
+	var inv_len: float = 1.0 / float(len_idx)
 	var dphase: float = TAU * freq / float(sr)
+	var cos_d: float = cos(dphase)
+	var sin_d: float = sin(dphase)
+	var s: float = 0.0
+	var c: float = 1.0
+	var use_trem: bool = trem_hz > 0.0
+	var t_dphase: float = TAU * trem_hz / float(sr)
+	var t_cos: float = cos(t_dphase)
+	var t_sin: float = sin(t_dphase)
+	var ts: float = 0.0
+	var tc: float = 1.0
+	var idx: int = start_idx % sample_count
 	for j in range(len_idx):
-		var idx: int = (start_idx + j) % sample_count
-		var u: float = float(j) / float(maxi(1, len_idx))
-		phase += dphase
-		var env: float = minf(1.0, float(j) / att_idx) * pow(maxf(0.0, 1.0 - u), decay_pow)
-		if trem_hz > 0.0:
-			env *= (0.90 + 0.10 * sin(TAU * trem_hz * (float(j) / float(sr))))
-		var sig: float = sin(phase) + sin(phase * 2.0) * h2 + sin(phase * 3.0) * h3
-		samples[idx] = clampf(samples[idx] + sig * vol * env, -0.92, 0.92)
+		var u: float = float(j) * inv_len
+		var ns: float = s * cos_d + c * sin_d
+		c = c * cos_d - s * sin_d
+		s = ns
+		if (j & 511) == 511:
+			var rn: float = 1.5 - 0.5 * (s * s + c * c)
+			s *= rn
+			c *= rn
+		var om: float = 1.0 - u
+		var dec: float = om * om if decay_pow >= 1.7 else om
+		var env: float = (float(j) * inv_att if float(j) < att_idx else 1.0) * dec
+		if use_trem:
+			var nts: float = ts * t_cos + tc * t_sin
+			tc = tc * t_cos - ts * t_sin
+			ts = nts
+			env *= (0.90 + 0.10 * ts)
+		var sig: float = s
+		if h2 != 0.0:
+			sig += (2.0 * s * c) * h2
+		if h3 != 0.0:
+			sig += (s * (3.0 - 4.0 * s * s)) * h3
+		var v: float = samples[idx] + sig * vol * env
+		samples[idx] = 0.92 if v > 0.92 else (-0.92 if v < -0.92 else v)
+		idx += 1
+		if idx >= sample_count:
+			idx = 0
 
 
-func _make_cheerful_bgm_loop() -> AudioStreamWAV:
+static func _make_cheerful_bgm_pcm() -> Dictionary:
 	# 16-second (8 bars at 120 BPM) bright, cozy Nintendo/Duolingo-style puzzle theme!
 	# Layers: Warm Electric Piano Chords + Playful Marimba Melody + Bouncy Bass + Chime Sparkles
 	var total_dur: float = 16.0
@@ -246,15 +316,7 @@ func _make_cheerful_bgm_loop() -> AudioStreamWAV:
 		var s: int = int(clampf(samples[i], -1.0, 1.0) * 32767.0)
 		pcm.encode_s16(i * 2, s)
 
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = BGM_SAMPLE_RATE
-	wav.stereo = false
-	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	wav.loop_begin = 0
-	wav.loop_end = sample_count
-	wav.data = pcm
-	return wav
+	return {"pcm": pcm, "sample_count": sample_count}
 
 
 func _make_melody(notes: Array) -> AudioStreamWAV:

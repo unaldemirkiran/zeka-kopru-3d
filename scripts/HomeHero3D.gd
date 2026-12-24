@@ -31,9 +31,14 @@ var _particles: Array[Dictionary] = []
 
 var _time: float = 0.0
 var _jump_timer: float = 0.0
+var _built_once: bool = false
 var _sky_top_target: Color = Color("#12B886")
 var _sky_hor_target: Color = Color("#C3FAE8")
 var _grass_mat: StandardMaterial3D
+
+
+func set_active(active: bool) -> void:
+	set_process(active)
 
 
 func _ready() -> void:
@@ -185,6 +190,9 @@ func trigger_joy_jump() -> void:
 
 
 func rebuild_hero(new_char: String, new_acc: String) -> void:
+	if _built_once and new_char == character_id and new_acc == accessory_id and _hero_root != null:
+		return
+	_built_once = true
 	character_id = new_char
 	accessory_id = new_acc
 	if _hero_root != null:

@@ -7,6 +7,8 @@ signal cosmetics_changed
 signal profile_changed
 signal adaptive_training_requested(skill_meta: Dictionary)
 signal achievements_unlocked(list: Array)
+signal new_profile_wizard_requested
+signal edit_preferences_requested
 
 var _font_bold: Font
 var _modal_shop: Control
@@ -546,6 +548,21 @@ func _render_skills_tab() -> void:
 	rs.add_theme_color_override("font_color", Color("#1F2D3D"))
 	rvb.add_child(rt)
 	rvb.add_child(rs)
+	var persona: String = str(act_p.get("persona_title", ""))
+	if persona != "":
+		var pl_lbl := Label.new()
+		pl_lbl.text = "🎭 Profilin: %s" % persona
+		pl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pl_lbl.add_theme_font_size_override("font_size", 12)
+		pl_lbl.add_theme_color_override("font_color", Color("#0B7285"))
+		rvb.add_child(pl_lbl)
+	var edit_pref_btn := _make_btn("✨ Hobilerimi & Tercihlerimi Düzenle", Color.WHITE, Color("#20C997"), Color("#087F5B"), 12, 12, 36)
+	edit_pref_btn.pressed.connect(func():
+		SoundFX.play_ui_click()
+		_modal_profile.visible = false
+		edit_preferences_requested.emit()
+	)
+	rvb.add_child(edit_pref_btn)
 	rank_card.add_child(rvb)
 	_prof_content_vbox.add_child(rank_card)
 
@@ -675,7 +692,11 @@ func _render_profiles_tab() -> void:
 		nl.add_theme_font_size_override("font_size", 16)
 		nl.add_theme_color_override("font_color", Color("#1F2D3D"))
 		var tl := Label.new()
-		tl.text = "Aktif Profil ✓" if is_act else "Seviye: %s" % str(p.get("tier", "ilkokul")).capitalize()
+		var p_persona: String = str(p.get("persona_title", ""))
+		if is_act:
+			tl.text = "Aktif Profil ✓" + ((" • " + p_persona) if p_persona != "" else "")
+		else:
+			tl.text = (p_persona if p_persona != "" else ("Seviye: %s" % str(p.get("tier", "ilkokul")).capitalize()))
 		tl.add_theme_font_size_override("font_size", 12)
 		tl.add_theme_color_override("font_color", Color("#087F5B") if is_act else Color("#64748B"))
 		nm_vb.add_child(nl)
@@ -706,6 +727,14 @@ func _render_profiles_tab() -> void:
 		ft.add_theme_font_size_override("font_size", 15)
 		ft.add_theme_color_override("font_color", Color("#92400E"))
 		fv.add_child(ft)
+
+		var wiz_btn := _make_btn("✨ Sihirbazla Kişisel Profil Oluştur", Color("#7048E8"), Color("#4B2BA8"), Color.WHITE, 13, 12, 42)
+		wiz_btn.pressed.connect(func():
+			SoundFX.play_ui_click()
+			_modal_profile.visible = false
+			new_profile_wizard_requested.emit()
+		)
+		fv.add_child(wiz_btn)
 
 		_new_prof_name_edit = LineEdit.new()
 		_new_prof_name_edit.placeholder_text = "Öğrenci adı (ör. Elif, Mert)..."
