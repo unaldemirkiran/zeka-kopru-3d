@@ -172,22 +172,22 @@ func _build_environment() -> void:
 	_env.background_mode = Environment.BG_SKY
 	_env.sky = sky
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_env.ambient_light_color = Color(0.95, 0.96, 1.0)
-	_env.ambient_light_energy = 0.62
+	_env.ambient_light_color = Color(0.90, 0.94, 1.0)
+	_env.ambient_light_energy = 0.34
 	_env.fog_enabled = true
 	_env.fog_light_color = theme["sky_horizon"]
-	_env.fog_density = 0.0085
-	_env.fog_sky_affect = 0.22
+	_env.fog_density = 0.0020
+	_env.fog_sky_affect = 0.0
 	_env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	_env.tonemap_exposure = 1.04
+	_env.tonemap_exposure = 0.86
 	_world_env.environment = _env
 	add_child(_world_env)
 
 	_sun_light = DirectionalLight3D.new()
 	_sun_light.position = Vector3(6.5, 11.5, 7.5)
 	_sun_light.rotation_degrees = Vector3(-48.0, 32.0, 0.0)
-	_sun_light.light_color = Color(1.0, 0.97, 0.90)
-	_sun_light.light_energy = 1.32
+	_sun_light.light_color = Color(1.0, 0.95, 0.84)
+	_sun_light.light_energy = 1.02
 	_sun_light.shadow_enabled = not (OS.has_feature("android") or OS.has_feature("ios"))
 	_sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	_sun_light.shadow_bias = 0.04
@@ -368,8 +368,8 @@ void fragment() {
 	float r2 = sin((UV.x + UV.y) * 42.0 - TIME * wave_speed * 1.2);
 	float foam = smoothstep(0.76, 0.96, (r1 + r2) * 0.5) * 0.20;
 	float sparkle = pow(max(0.0, sin(UV.x * 115.0 + TIME * 1.8) * cos(UV.y * 95.0 - TIME * 1.3)), 14.0) * 0.34;
-	vec3 col = mix(shallow_col.rgb, deep_col.rgb, dist * 0.52) + vec3(foam + sparkle);
-	float h_blend = smoothstep(16.0, 42.0, v_dist);
+	vec3 col = mix(shallow_col.rgb * 0.90, deep_col.rgb * 0.72, dist * 0.62) + vec3(foam * 0.75 + sparkle * 0.55);
+	float h_blend = smoothstep(26.0, 68.0, v_dist);
 	ALBEDO = mix(col, horizon_col.rgb, h_blend);
 	ROUGHNESS = surface_roughness;
 	METALLIC = 0.06;
@@ -406,7 +406,7 @@ func set_theme(new_theme: Dictionary) -> void:
 		_sky_mat.ground_bottom_color = theme["water_color"]
 	if _env != null:
 		_env.fog_light_color = theme["sky_horizon"]
-		_env.ambient_light_energy = 0.78 if pt in ["space", "volcano"] else 0.62
+		_env.ambient_light_energy = 0.52 if pt in ["space", "volcano"] else 0.34
 	if _water_shader_mat != null:
 		_water_shader_mat.set_shader_parameter("shallow_col", theme["water_color"])
 		_water_shader_mat.set_shader_parameter("deep_col", theme["water_deep"])
@@ -847,8 +847,8 @@ func _rebuild_bg_scenery() -> void:
 	var horiz: Color = theme.get("sky_horizon", Color("#BDE0FE"))
 	var base_top: Color = theme.get("cliff_top", Color("#51CF66"))
 	var base_body: Color = theme.get("cliff_body", Color("#8D6E63"))
-	var tint_hill: Color = base_top.lerp(horiz, 0.45)
-	var tint_rock: Color = base_body.lerp(horiz, 0.45)
+	var tint_hill: Color = base_top.lerp(horiz, 0.16)
+	var tint_rock: Color = base_body.lerp(horiz, 0.18)
 	var hill_mat := _mat(tint_hill, 0.88, 0.0)
 	var rock_mat := _mat(tint_rock, 0.90, 0.0)
 
@@ -1323,8 +1323,8 @@ func _rebuild_bridge_slots() -> void:
 
 	# Two catenary bridge ropes (tinted by active Bridge Skin)
 	var bskin: Dictionary = ShopData.get_bridge_skin(bridge_skin_id)
-	var rope_col: Color = Color("#FFD166") if is_bonus_bridge else bskin.get("rope", Color("#C7925E"))
-	var rope_mat := _mat(rope_col, 0.55 if is_bonus_bridge else 0.78, 0.25 if is_bonus_bridge else float(bskin.get("metallic", 0.0)))
+	var rope_col: Color = Color("#F59F00") if is_bonus_bridge else bskin.get("rope", Color("#7F4F24"))
+	var rope_mat := _mat(rope_col, 0.62 if is_bonus_bridge else 0.82, 0.18 if is_bonus_bridge else float(bskin.get("metallic", 0.0)))
 	var left_x: float = -_cliff_edge_x
 	var right_x: float = _cliff_edge_x
 	for rz in [-0.72, 0.72]:
@@ -1332,12 +1332,12 @@ func _rebuild_bridge_slots() -> void:
 		for i in range(segs):
 			var u0: float = float(i) / float(segs)
 			var u1: float = float(i + 1) / float(segs)
-			var p0 := Vector3(lerpf(left_x, right_x, u0), 0.78 - sin(u0 * PI) * 0.28, rz)
-			var p1 := Vector3(lerpf(left_x, right_x, u1), 0.78 - sin(u1 * PI) * 0.28, rz)
+			var p0 := Vector3(lerpf(left_x, right_x, u0), 0.50 - sin(u0 * PI) * 0.16, rz)
+			var p1 := Vector3(lerpf(left_x, right_x, u1), 0.50 - sin(u1 * PI) * 0.16, rz)
 			var seg := MeshInstance3D.new()
 			var cm := CylinderMesh.new()
-			cm.top_radius = 0.055
-			cm.bottom_radius = 0.055
+			cm.top_radius = 0.042
+			cm.bottom_radius = 0.042
 			cm.height = p0.distance_to(p1)
 			seg.mesh = cm
 			seg.position = (p0 + p1) * 0.5
@@ -1351,29 +1351,29 @@ func _rebuild_bridge_slots() -> void:
 		_bonus_crystal.position = Vector3(0.0, 2.35, 0.0)
 		var cm := MeshInstance3D.new()
 		var bm := BoxMesh.new()
-		bm.size = Vector3(0.55, 0.55, 0.55)
+		bm.size = Vector3(0.38, 0.38, 0.38)
 		cm.mesh = bm
 		cm.rotation_degrees = Vector3(45, 45, 0)
-		cm.material_override = _unlit_mat(Color("#FFD43B"))
+		cm.material_override = _unlit_mat(Color("#FFC300"))
 		_bonus_crystal.add_child(cm)
 		var lbl_b := Label3D.new()
 		lbl_b.text = "2×"
 		lbl_b.font = _font_bold
 		lbl_b.font_size = 96
-		lbl_b.pixel_size = 0.0068
-		lbl_b.modulate = Color("#FFFFFF")
-		lbl_b.outline_modulate = Color("#B85000")
-		lbl_b.outline_size = 18
-		lbl_b.position = Vector3(0.0, 0.78, 0.0)
+		lbl_b.pixel_size = 0.0066
+		lbl_b.modulate = Color("#FFE066")
+		lbl_b.outline_modulate = Color("#1B2A4A")
+		lbl_b.outline_size = 24
+		lbl_b.position = Vector3(0.0, 0.62, 0.0)
 		lbl_b.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		lbl_b.no_depth_test = true
 		_bonus_crystal.add_child(lbl_b)
 		_bridge_root.add_child(_bonus_crystal)
 
 	# Adjust Label3D size gently for 7..9 letter bridges so letters & numbers pop clearly on phones
-	var lbl_px: float = 0.0074 if gap_count <= 5 else (0.0068 if gap_count <= 7 else 0.0062)
+	var lbl_px: float = 0.0080 if gap_count <= 5 else (0.0072 if gap_count <= 7 else 0.0064)
 	_base_lbl_px = lbl_px
-	var num_px: float = 0.0066 if gap_count <= 6 else 0.0058
+	var num_px: float = 0.0078 if gap_count <= 6 else 0.0064
 
 	var start_x: float = -float(gap_count - 1) * _slot_spacing * 0.5
 	for i in range(gap_count):
@@ -1387,18 +1387,18 @@ func _rebuild_bridge_slots() -> void:
 		var efm := BoxMesh.new()
 		efm.size = Vector3(_plank_w, 0.26, 1.18)
 		empty_frame.mesh = efm
-		empty_frame.material_override = _unlit_mat(Color(1.0, 1.0, 1.0, 0.52), true)
+		empty_frame.material_override = _unlit_mat(Color("#FFBE0B", 0.85), true)
 		slot_root.add_child(empty_frame)
 
 		var empty_num := Label3D.new()
 		empty_num.text = str(i + 1) if _format_case_enabled else "?"
 		empty_num.font = _font_bold
-		empty_num.font_size = 96
+		empty_num.font_size = 112
 		empty_num.pixel_size = num_px
-		empty_num.modulate = Color("#FFFFFF")
-		empty_num.outline_modulate = Color("#1F2D3D")
-		empty_num.outline_size = 14
-		empty_num.position = Vector3(0.0, 0.80, 0.0)
+		empty_num.modulate = Color("#FFD43B") if not _format_case_enabled else Color("#FFFFFF")
+		empty_num.outline_modulate = Color("#1B2A4A")
+		empty_num.outline_size = 26
+		empty_num.position = Vector3(0.0, 1.02, 0.0)
 		empty_num.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		empty_num.no_depth_test = true
 		slot_root.add_child(empty_num)
@@ -1466,10 +1466,10 @@ func _rebuild_bridge_slots() -> void:
 		lbl.font = _font_bold
 		lbl.font_size = 128
 		lbl.pixel_size = lbl_px
-		lbl.modulate = Color("#FFF9DB") if is_pre_locked else Color("#FFFFFF")
-		lbl.outline_modulate = Color("#7C4700") if is_pre_locked else Color("#5C2E00")
-		lbl.outline_size = 20
-		lbl.position = Vector3(0.0, 0.94, 0.0)
+		lbl.modulate = Color("#FFFFFF")
+		lbl.outline_modulate = Color("#1B2A4A")
+		lbl.outline_size = 28
+		lbl.position = Vector3(0.0, 1.02, 0.0)
 		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		lbl.no_depth_test = true
 		if is_pre_locked:
@@ -1514,8 +1514,9 @@ func _apply_slot_label(lbl: Label3D, raw_text: String, is_pre_locked: bool) -> v
 		lbl.outline_size = 0
 		lbl.modulate = Color.WHITE
 	else:
-		lbl.outline_size = 20
-		lbl.modulate = Color("#FFF9DB") if is_pre_locked else Color("#FFFFFF")
+		lbl.outline_size = 28
+		lbl.outline_modulate = Color("#1B2A4A")
+		lbl.modulate = Color("#FFF3BF") if is_pre_locked else Color("#FFFFFF")
 
 
 func _set_plank_tint(s: Dictionary, top_col: Color, base_col: Color) -> void:

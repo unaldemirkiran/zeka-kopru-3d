@@ -14,6 +14,7 @@ var _streams: Dictionary = {}
 var _bgm_player: AudioStreamPlayer
 var _voice_player: AudioStreamPlayer
 var _voice_clip_cache: Dictionary = {}
+var _tts_last_ms: int = 0
 var _bgm_built: bool = false
 var _bgm_generating: bool = false
 var _bgm_task_id: int = -1
@@ -522,7 +523,8 @@ func speak_clip_or_tr(clip_id: String, fallback_text: String) -> void:
 						break
 			_voice_clip_cache[clip_id] = stream
 		if stream != null and _voice_player != null:
-			DisplayServer.tts_stop()
+			if DisplayServer.tts_is_speaking():
+				DisplayServer.tts_stop()
 			_duck_timer = maxf(1.6, stream.get_length() + 0.3)
 			if SaveManager.sound_enabled:
 				_voice_player.stream = stream
@@ -537,6 +539,10 @@ func speak_tr(text: String) -> void:
 	var clean: String = _sanitize_tts_text(text)
 	if clean == "":
 		return
+	var now_ms: int = Time.get_ticks_msec()
+	if now_ms - _tts_last_ms < 250:
+		return
+	_tts_last_ms = now_ms
 	if not _tts_checked:
 		_tts_checked = true
 		_detect_tr_voice()
@@ -545,5 +551,6 @@ func speak_tr(text: String) -> void:
 	if _voice_player != null and _voice_player.playing:
 		_voice_player.stop()
 	_duck_timer = clampf(float(clean.length()) * 0.085, 1.4, 4.5)
-	DisplayServer.tts_stop()
+	if DisplayServer.tts_is_speaking():
+		DisplayServer.tts_stop()
 	DisplayServer.tts_speak(clean, _tr_voice_id, 90, 1.08, 0.95, 0, false)

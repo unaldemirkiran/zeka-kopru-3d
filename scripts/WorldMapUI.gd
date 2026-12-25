@@ -29,6 +29,7 @@ var _canvas_height: float = 960.0
 var _top_pad: float = 228.0
 var _bottom_pad: float = 126.0
 var _time: float = 0.0
+var _redraw_accum: float = 0.0
 var _active_node_idx: int = 0
 
 # Active world palette
@@ -220,7 +221,9 @@ func _process(delta: float) -> void:
 	_time += delta
 	if _buddy_bubble != null and _buddy_bubble.visible:
 		_buddy_bubble.position = _buddy_base_pos + Vector2(0.0, sin(_time * 2.8) * 5.0)
-	if _space_bg != null:
+	_redraw_accum += delta
+	if _space_bg != null and _redraw_accum >= 0.14:
+		_redraw_accum = 0.0
 		_space_bg.queue_redraw()
 
 
