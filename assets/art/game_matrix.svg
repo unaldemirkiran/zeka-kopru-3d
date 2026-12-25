@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 450" width="600" height="450">
+      <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#8B78FF"/><stop offset="55%" stop-color="#6C5CE7"/><stop offset="100%" stop-color="#48A6FF"/></linearGradient></defs>
+      <rect width="600" height="450" fill="url(#bg)"/>
+      <!-- 3x3 Cosmic Rune Board -->
+      <g transform="translate(390, 230) rotate(-6)">
+        <rect x="-132" y="-132" width="264" height="264" rx="28" fill="#FFFFFF" stroke="#E0D9FF" stroke-width="7"/>
+        <circle cx="-74" cy="-74" r="22" fill="#FF5A5F"/>
+        <polygon points="0,-96 24,-52 -24,-52" fill="#FFD43B"/>
+        <rect x="52" y="-96" width="44" height="44" rx="10" fill="#7048E8"/>
+        <polygon points="-74,-22 -50,22 -98,22" fill="#FFD43B"/>
+        <rect x="-22" y="-22" width="44" height="44" rx="10" fill="#7048E8"/>
+        <circle cx="74" cy="0" r="22" fill="#FF5A5F"/>
+        <rect x="-96" y="52" width="44" height="44" rx="10" fill="#7048E8"/>
+        <circle cx="0" cy="74" r="22" fill="#FF5A5F"/>
+        <polygon points="74.0,50.0 80.5,65.1 96.8,66.6 84.5,77.4 88.1,93.4 74.0,85.0 59.9,93.4 63.5,77.4 51.2,66.6 67.5,65.1" fill="#FFD43B"/>
+      </g>
+      <g transform="translate(156,252) scale(1.8)">
+      <polygon points="-36,-38 -52,-76 -14,-48" fill="#FFD43B" stroke="#D97706" stroke-width="3" stroke-linejoin="round"/>
+      <polygon points="36,-38 52,-76 14,-48" fill="#FFD43B" stroke="#D97706" stroke-width="3" stroke-linejoin="round"/>
+      <polygon points="0,-60 -12,-38 12,-38" fill="#FF922B"/>
+      <ellipse cx="0" cy="4" rx="60" ry="52" fill="#28C76F"/>
+      <ellipse cx="0" cy="24" rx="44" ry="28" fill="#B2F2BB"/>
+      <circle cx="-22" cy="-8" r="13" fill="#FFFFFF"/><circle cx="22" cy="-8" r="13" fill="#FFFFFF"/>
+      <circle cx="-20" cy="-8" r="8" fill="#1A261E"/><circle cx="24" cy="-8" r="8" fill="#1A261E"/>
+      <circle cx="-17" cy="-11" r="3" fill="#FFFFFF"/><circle cx="27" cy="-11" r="3" fill="#FFFFFF"/>
+      <circle cx="-12" cy="18" r="4" fill="#1B6B3A"/><circle cx="12" cy="18" r="4" fill="#1B6B3A"/>
+      <path d="M -18 32 Q 0 46 18 32" fill="none" stroke="#186034" stroke-width="4.5" stroke-linecap="round"/>
+    </g>
+      <path d="M 96.0 68.0 Q 101.0 81.0 114.0 86.0 Q 101.0 91.0 96.0 104.0 Q 91.0 91.0 78.0 86.0 Q 91.0 81.0 96.0 68.0 Z" fill="#FFE066" opacity="0.94"/>
+      <path d="M 524.0 54.0 Q 528.5 65.5 540.0 70.0 Q 528.5 74.5 524.0 86.0 Q 519.5 74.5 508.0 70.0 Q 519.5 65.5 524.0 54.0 Z" fill="#FFFFFF" opacity="0.92"/>
+    </svg>

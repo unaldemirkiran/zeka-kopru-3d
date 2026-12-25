@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 460" width="800" height="460">
+      <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#FBF9F4"/><stop offset="40%" stop-color="#F6F2FF"/><stop offset="72%" stop-color="#C7B6FF"/><stop offset="100%" stop-color="#876CF8"/>
+        </linearGradient>
+        <radialGradient id="orbGlow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#FFF08A" stop-opacity="0.92"/><stop offset="100%" stop-color="#FFD43B" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect width="800" height="460" fill="url(#bg)"/>
+      <!-- Soft orbital rings behind Baykuş Bilge -->
+      <ellipse cx="600" cy="240" rx="185" ry="52" fill="none" stroke="#FFFFFF" stroke-width="3" opacity="0.45" transform="rotate(-14 600 240)"/>
+      <!-- Floating glowing 3D cube -->
+      <g transform="translate(465, 130) rotate(-14)">
+        <polygon points="0,-32 32,-16 0,0 -32,-16" fill="#A5F3FC"/>
+        <polygon points="-32,-16 0,0 0,36 -32,20" fill="#22B8CF"/>
+        <polygon points="32,-16 0,0 0,36 32,20" fill="#0B7285"/>
+      </g>
+      <!-- Radiant golden star orb above owl -->
+      <g transform="translate(705, 92)">
+        <circle cx="0" cy="0" r="68" fill="url(#orbGlow)"/>
+        <polygon points="0.0,-32.0 8.8,-12.1 30.4,-9.9 14.3,4.6 18.8,25.9 0.0,15.0 -18.8,25.9 -14.3,4.6 -30.4,-9.9 -8.8,-12.1" fill="#FFD43B" stroke="#FFFFFF" stroke-width="4"/>
+      </g>
+      <!-- Our own Baykuş Bilge! -->
+      <g transform="translate(596,232) scale(1.72)">
+      <polygon points="-44,-34 -50,-74 -12,-50" fill="#7D5233"/>
+      <polygon points="44,-34 50,-74 12,-50" fill="#7D5233"/>
+      <ellipse cx="0" cy="14" rx="58" ry="68" fill="#8C5D3B"/>
+      <ellipse cx="0" cy="42" rx="40" ry="34" fill="#EDD6BC"/>
+      <circle cx="-22" cy="-10" r="24" fill="#F4E3CE"/>
+      <circle cx="22" cy="-10" r="24" fill="#F4E3CE"/>
+      <circle cx="-22" cy="-10" r="18" fill="#FFFFFF"/>
+      <circle cx="22" cy="-10" r="18" fill="#FFFFFF"/>
+      <circle cx="-19" cy="-9" r="10" fill="#23140A"/><circle cx="25" cy="-9" r="10" fill="#23140A"/>
+      <circle cx="-16" cy="-13" r="3.5" fill="#FFFFFF"/><circle cx="28" cy="-13" r="3.5" fill="#FFFFFF"/>
+      <circle cx="-22" cy="-10" r="22" fill="none" stroke="#6C5CE7" stroke-width="4"/>
+      <circle cx="22" cy="-10" r="22" fill="none" stroke="#6C5CE7" stroke-width="4"/>
+      <line x1="0" y1="-10" x2="0" y2="-10" stroke="#6C5CE7" stroke-width="4"/>
+      <polygon points="0,4 -11,22 11,22" fill="#FFA928"/>
+    </g>
+      <!-- Floating 3x3 Constellation Matrix Board -->
+      <g transform="translate(445, 344)">
+        <rect x="0" y="0" width="308" height="96" rx="22" fill="#FFFFFF" stroke="#DFD9FF" stroke-width="4"/>
+        <circle cx="52" cy="48" r="22" fill="#FF5A5F"/>
+        <polygon points="154,24 178,70 130,70" fill="#FFD43B"/>
+        <rect x="234" y="26" width="44" height="44" rx="10" fill="#6C5CE7"/>
+      </g>
+      <path d="M 440.0 219.0 Q 444.5 230.5 456.0 235.0 Q 444.5 239.5 440.0 251.0 Q 435.5 239.5 424.0 235.0 Q 435.5 230.5 440.0 219.0 Z" fill="#FFE066" opacity="0.92"/>
+      <path d="M 752.0 254.0 Q 755.9 264.1 766.0 268.0 Q 755.9 271.9 752.0 282.0 Q 748.1 271.9 738.0 268.0 Q 748.1 264.1 752.0 254.0 Z" fill="#FFFFFF" opacity="0.88"/>
+    </svg>

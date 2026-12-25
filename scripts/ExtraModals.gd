@@ -129,14 +129,18 @@ func _pop_open(ov: Control) -> void:
 # ==================== 1. ALTIN MAĞAZASI (SHOP) ====================
 func _build_shop_modal() -> void:
 	_modal_shop = _make_overlay()
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_modal_shop.add_child(center)
+	var mg := MarginContainer.new()
+	mg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mg.add_theme_constant_override("margin_left", 16)
+	mg.add_theme_constant_override("margin_right", 16)
+	mg.add_theme_constant_override("margin_top", 44)
+	mg.add_theme_constant_override("margin_bottom", 44)
+	_modal_shop.add_child(mg)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(760, 440)
-	card.add_theme_stylebox_override("panel", _style_box(Color.WHITE, 26, Color("#DCE6F0"), 4, 0, 0.25))
-	center.add_child(card)
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.SURFACE_WHITE, 26, UITheme.BORDER_LIGHT, 1, 18, 16, 16))
+	mg.add_child(card)
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
@@ -200,7 +204,7 @@ func _build_shop_modal() -> void:
 	vb.add_child(sc)
 
 	_shop_grid = GridContainer.new()
-	_shop_grid.columns = 3
+	_shop_grid.columns = 2
 	_shop_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_shop_grid.add_theme_constant_override("h_separation", 10)
 	_shop_grid.add_theme_constant_override("v_separation", 10)
@@ -217,10 +221,10 @@ func _render_shop() -> void:
 	for cid in _shop_tab_btns.keys():
 		var tb: Button = _shop_tab_btns[cid]
 		var act: bool = (str(cid) == _active_shop_cat)
-		tb.add_theme_stylebox_override("normal", _style_box(Color("#0CA678") if act else Color.WHITE, 10, Color("#087F5B") if act else Color("#CBD5E1"), 3 if act else 2))
-		tb.add_theme_color_override("font_color", Color.WHITE if act else Color("#334155"))
-		tb.add_theme_color_override("font_hover_color", Color.WHITE if act else Color("#334155"))
-		tb.add_theme_color_override("font_pressed_color", Color.WHITE if act else Color("#334155"))
+		tb.add_theme_stylebox_override("normal", _style_box(UITheme.PRIMARY if act else Color.WHITE, 99, UITheme.PRIMARY_DARK if act else UITheme.BORDER_SOFT, 3 if act else 1))
+		tb.add_theme_color_override("font_color", Color.WHITE if act else UITheme.TEXT_MUTED)
+		tb.add_theme_color_override("font_hover_color", Color.WHITE if act else UITheme.TEXT_MUTED)
+		tb.add_theme_color_override("font_pressed_color", Color.WHITE if act else UITheme.TEXT_MUTED)
 
 	for c in _shop_grid.get_children():
 		c.queue_free()
@@ -317,14 +321,18 @@ func _on_shop_action(cat: String, item_id: String, price: int) -> void:
 # ==================== 2. BAŞARIMLAR & ROZETLER ====================
 func _build_ach_modal() -> void:
 	_modal_ach = _make_overlay()
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_modal_ach.add_child(center)
+	var mg := MarginContainer.new()
+	mg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mg.add_theme_constant_override("margin_left", 16)
+	mg.add_theme_constant_override("margin_right", 16)
+	mg.add_theme_constant_override("margin_top", 44)
+	mg.add_theme_constant_override("margin_bottom", 44)
+	_modal_ach.add_child(mg)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(720, 440)
-	card.add_theme_stylebox_override("panel", _style_box(Color.WHITE, 26, Color("#DCE6F0"), 4, 0, 0.25))
-	center.add_child(card)
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.SURFACE_WHITE, 26, UITheme.BORDER_LIGHT, 1, 18, 16, 16))
+	mg.add_child(card)
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
@@ -448,14 +456,18 @@ func _render_achievements() -> void:
 # ==================== 3. GELİŞMİŞ PROFİL, BECERİ ANALİZİ & ÇOKLU PROFİL ====================
 func _build_profile_modal() -> void:
 	_modal_profile = _make_overlay()
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_modal_profile.add_child(center)
+	var mg := MarginContainer.new()
+	mg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mg.add_theme_constant_override("margin_left", 16)
+	mg.add_theme_constant_override("margin_right", 16)
+	mg.add_theme_constant_override("margin_top", 44)
+	mg.add_theme_constant_override("margin_bottom", 44)
+	_modal_profile.add_child(mg)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(760, 440)
-	card.add_theme_stylebox_override("panel", _style_box(Color.WHITE, 26, Color("#DCE6F0"), 4, 0, 0.25))
-	center.add_child(card)
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.SURFACE_WHITE, 26, UITheme.BORDER_LIGHT, 1, 18, 16, 16))
+	mg.add_child(card)
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
@@ -522,10 +534,10 @@ func _render_profile_modal() -> void:
 	for tid in _prof_tab_btns.keys():
 		var tb: Button = _prof_tab_btns[tid]
 		var act: bool = (str(tid) == _prof_tab)
-		tb.add_theme_stylebox_override("normal", _style_box(Color("#1C7ED6") if act else Color.WHITE, 10, Color("#1864AB") if act else Color("#CBD5E1"), 3 if act else 2))
-		tb.add_theme_color_override("font_color", Color.WHITE if act else Color("#334155"))
-		tb.add_theme_color_override("font_hover_color", Color.WHITE if act else Color("#334155"))
-		tb.add_theme_color_override("font_pressed_color", Color.WHITE if act else Color("#334155"))
+		tb.add_theme_stylebox_override("normal", _style_box(UITheme.PRIMARY if act else Color.WHITE, 99, UITheme.PRIMARY_DARK if act else UITheme.BORDER_SOFT, 3 if act else 1))
+		tb.add_theme_color_override("font_color", Color.WHITE if act else UITheme.TEXT_MUTED)
+		tb.add_theme_color_override("font_hover_color", Color.WHITE if act else UITheme.TEXT_MUTED)
+		tb.add_theme_color_override("font_pressed_color", Color.WHITE if act else UITheme.TEXT_MUTED)
 
 	for c in _prof_content_vbox.get_children():
 		c.queue_free()
@@ -615,7 +627,7 @@ func _render_skills_tab() -> void:
 
 	# 4 Academy Summary Cards
 	var stats_grid := GridContainer.new()
-	stats_grid.columns = 4
+	stats_grid.columns = 2
 	stats_grid.add_theme_constant_override("h_separation", 8)
 	stats_grid.add_theme_constant_override("v_separation", 8)
 	for st_item in [
@@ -732,87 +744,15 @@ func _render_profiles_tab() -> void:
 		pcard.add_child(hb)
 		_prof_content_vbox.add_child(pcard)
 
-	# New profile creation form (if < 4)
+	# Single clean button to add a new student profile via the fast 1-screen wizard
 	if SaveManager.profiles.size() < 4:
-		var form_card := PanelContainer.new()
-		form_card.add_theme_stylebox_override("panel", _style_box(Color("#FFF9DB"), 16, Color("#FFD43B"), 3, 2))
-		var fv := VBoxContainer.new()
-		fv.add_theme_constant_override("separation", 8)
-		var ft := Label.new()
-		ft.text = "➕ Yeni Profil Ekle (%d/4)" % SaveManager.profiles.size()
-		ft.add_theme_font_size_override("font_size", 15)
-		ft.add_theme_color_override("font_color", Color("#92400E"))
-		fv.add_child(ft)
-
-		var wiz_btn := _make_btn("✨ Sihirbazla Kişisel Profil Oluştur", Color("#7048E8"), Color("#4B2BA8"), Color.WHITE, 13, 12, 42)
+		var wiz_btn := _make_btn("➕ Yeni Öğrenci Profili Ekle (%d/4)" % SaveManager.profiles.size(), Color("#2ECC71"), Color("#1E8449"), Color.WHITE, 15, 16, 48)
 		wiz_btn.pressed.connect(func():
 			SoundFX.play_ui_click()
 			_modal_profile.visible = false
 			new_profile_wizard_requested.emit()
 		)
-		fv.add_child(wiz_btn)
-
-		_new_prof_name_edit = LineEdit.new()
-		_new_prof_name_edit.placeholder_text = "Öğrenci adı (ör. Elif, Mert)..."
-		_new_prof_name_edit.text = _new_prof_draft_name
-		_new_prof_name_edit.max_length = 16
-		_new_prof_name_edit.custom_minimum_size = Vector2(0, 42)
-		_new_prof_name_edit.add_theme_stylebox_override("normal", _style_box(Color.WHITE, 12, Color("#CBD5E1"), 2, 1))
-		_new_prof_name_edit.add_theme_color_override("font_color", Color("#1F2D3D"))
-		_new_prof_name_edit.text_changed.connect(func(new_t: String): _new_prof_draft_name = new_t)
-		fv.add_child(_new_prof_name_edit)
-
-		# Avatar quick picker
-		var av_row := HFlowContainer.new()
-		av_row.add_theme_constant_override("h_separation", 6)
-		av_row.add_theme_constant_override("v_separation", 6)
-		for i in range(mini(8, SaveManager.PROFILE_AVATARS.size())):
-			var em: String = SaveManager.PROFILE_AVATARS[i]
-			var sel: bool = (i == _new_prof_avatar_idx)
-			var ab := _make_btn(em, Color("#E6FCF5") if sel else Color.WHITE, Color("#20C997") if sel else Color("#CBD5E1"), Color("#1F2D3D"), 20, 12, 42)
-			ab.custom_minimum_size = Vector2(46, 42)
-			ab.pressed.connect(func():
-				SoundFX.play_ui_click()
-				_new_prof_avatar_idx = i
-				_render_profile_modal()
-			)
-			av_row.add_child(ab)
-		fv.add_child(av_row)
-
-		# Tier picker
-		var tr_row := HBoxContainer.new()
-		tr_row.add_theme_constant_override("separation", 5)
-		for tsp in [
-			{"id": "okul_oncesi", "l": "Okul Ön."},
-			{"id": "ilkokul", "l": "İlkokul"},
-			{"id": "ortaokul", "l": "Ortaokul"},
-			{"id": "lise", "l": "Lise"}
-		]:
-			var tid: String = str(tsp["id"])
-			var tsel: bool = (tid == _new_prof_tier)
-			var tb := _make_btn(str(tsp["l"]), Color("#0CA678") if tsel else Color.WHITE, Color("#087F5B") if tsel else Color("#CBD5E1"), Color.WHITE if tsel else Color("#334155"), 11, 10, 34)
-			tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			tb.pressed.connect(func():
-				SoundFX.play_ui_click()
-				_new_prof_tier = tid
-				_render_profile_modal()
-			)
-			tr_row.add_child(tb)
-		fv.add_child(tr_row)
-
-		var add_btn := _make_btn("PROFİL OLUŞTUR VE GEÇ", Color("#2ECC71"), Color("#1E8449"), Color.WHITE, 14, 14, 44)
-		add_btn.pressed.connect(func():
-			var nm: String = _new_prof_draft_name
-			var av_em: String = SaveManager.PROFILE_AVATARS[_new_prof_avatar_idx % SaveManager.PROFILE_AVATARS.size()]
-			SoundFX.play_buy()
-			_new_prof_draft_name = ""
-			SaveManager.create_profile(nm, av_em, _new_prof_tier)
-			profile_changed.emit()
-			_render_profile_modal()
-		)
-		fv.add_child(add_btn)
-		form_card.add_child(fv)
-		_prof_content_vbox.add_child(form_card)
+		_prof_content_vbox.add_child(wiz_btn)
 
 	# Preferences toggle: Titreşim (Haptics) & Fon Müziği (BGM)
 	var pref_card := PanelContainer.new()

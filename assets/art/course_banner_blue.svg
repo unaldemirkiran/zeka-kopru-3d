@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420" width="800" height="420">
+      <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#2268F5"/><stop offset="55%" stop-color="#3AA0FF"/><stop offset="100%" stop-color="#6DD5FA"/>
+        </linearGradient>
+        <linearGradient id="p" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#FFE066"/><stop offset="100%" stop-color="#FF922B"/>
+        </linearGradient>
+      </defs>
+      <rect width="800" height="420" fill="url(#bg)"/>
+      <circle cx="635" cy="210" r="220" fill="#FFFFFF" opacity="0.10"/>
+      <ellipse cx="622" cy="210" rx="175" ry="44" fill="none" stroke="#FFFFFF" stroke-width="8" opacity="0.45" transform="rotate(-18 622 210)"/>
+      <g transform="translate(622, 210)">
+        <circle cx="0" cy="0" r="88" fill="url(#p)" stroke="#FFF9DB" stroke-width="5"/>
+        <ellipse cx="-24" cy="-30" rx="30" ry="15" fill="#FFFFFF" opacity="0.35"/>
+      </g>
+      <!-- Orbiting isometric 3D cube -->
+      <g transform="translate(495, 128) rotate(-14)">
+        <polygon points="0,-28 28,-14 0,0 -28,-14" fill="#FFFFFF"/>
+        <polygon points="-28,-14 0,0 0,32 -28,18" fill="#A5F3FC"/>
+        <polygon points="28,-14 0,0 0,32 28,18" fill="#0CA678"/>
+      </g>
+      <circle cx="728" cy="118" r="20" fill="#FFFFFF" opacity="0.88"/>
+      <path d="M 488.0 280.0 Q 493.0 293.0 506.0 298.0 Q 493.0 303.0 488.0 316.0 Q 483.0 303.0 470.0 298.0 Q 483.0 293.0 488.0 280.0 Z" fill="#FFE066" opacity="0.96"/>
+      <path d="M 748.0 286.0 Q 753.0 299.0 766.0 304.0 Q 753.0 309.0 748.0 322.0 Q 743.0 309.0 730.0 304.0 Q 743.0 299.0 748.0 286.0 Z" fill="#FFFFFF" opacity="0.90"/>
+    </svg>

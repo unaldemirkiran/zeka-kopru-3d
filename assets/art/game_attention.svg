@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 450" width="600" height="450">
+      <defs><radialGradient id="bg" cx="45%" cy="32%" r="74%"><stop offset="0%" stop-color="#FFF080"/><stop offset="60%" stop-color="#FFD43B"/><stop offset="100%" stop-color="#F59F00"/></radialGradient></defs>
+      <rect width="600" height="450" fill="url(#bg)"/>
+      <circle cx="300" cy="390" rx="220" r="190" fill="#FFE8A3" opacity="0.5"/>
+      <ellipse cx="300" cy="430" rx="340" ry="110" fill="#F0B429"/>
+      <!-- Glowing floating gems -->
+      <polygon points="96,170 132,208 96,246 60,208" fill="#FF5A5F" stroke="#FFFFFF" stroke-width="4"/>
+      <polygon points="502,160 538,198 502,236 466,198" fill="#228BE6" stroke="#FFFFFF" stroke-width="4"/>
+      <polygon points="156.0,272.0 166.0,294.2 190.2,296.9 172.2,313.3 177.2,337.1 156.0,325.0 134.8,337.1 139.8,313.3 121.8,296.9 146.0,294.2" fill="#28C76F" stroke="#FFFFFF" stroke-width="4"/>
+      <g transform="translate(310,224) scale(1.88)">
+      <path d="M -52 -6 L -44 -74 L -6 -36 Z" fill="#F27121"/>
+      <path d="M -44 -74 L -48 -46 L -24 -54 Z" fill="#FFF7EB"/>
+      <path d="M 52 -6 L 44 -74 L 6 -36 Z" fill="#F27121"/>
+      <path d="M 44 -74 L 48 -46 L 24 -54 Z" fill="#FFF7EB"/>
+      <path d="M 0 -46 C 46 -46, 68 -8, 60 28 C 52 54, 26 68, 0 68 C -26 68, -52 54, -60 28 C -68 -8, -46 -46, 0 -46 Z" fill="#FF8C33"/>
+      <path d="M -58 22 C -38 8, -12 20, 0 32 C 12 20, 38 8, 58 22 C 50 52, 26 68, 0 68 C -26 68, -50 52, -58 22 Z" fill="#FFF7EB"/>
+      <circle cx="-22" cy="4" r="10" fill="#23140A"/><circle cx="22" cy="4" r="10" fill="#23140A"/>
+      <circle cx="-18" cy="0" r="3.5" fill="#FFFFFF"/><circle cx="26" cy="0" r="3.5" fill="#FFFFFF"/>
+      <ellipse cx="-38" cy="24" rx="10" ry="6" fill="#FF8585" opacity="0.5"/>
+      <ellipse cx="38" cy="24" rx="10" ry="6" fill="#FF8585" opacity="0.5"/>
+      <path d="M -11 26 Q 0 20 11 26 Q 5 38 0 38 Q -5 38 -11 26 Z" fill="#2E1B12"/>
+      <path d="M -14 46 Q 0 56 14 46" fill="none" stroke="#472716" stroke-width="4" stroke-linecap="round"/>
+    </g>
+      <path d="M 456.0 74.0 Q 461.6 88.4 476.0 94.0 Q 461.6 99.6 456.0 114.0 Q 450.4 99.6 436.0 94.0 Q 450.4 88.4 456.0 74.0 Z" fill="#FFFFFF" opacity="0.94"/>
+      <path d="M 122.0 80.0 Q 126.5 91.5 138.0 96.0 Q 126.5 100.5 122.0 112.0 Q 117.5 100.5 106.0 96.0 Q 117.5 91.5 122.0 80.0 Z" fill="#FFFFFF" opacity="0.90"/>
+    </svg>

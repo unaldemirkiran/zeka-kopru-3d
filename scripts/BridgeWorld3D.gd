@@ -23,13 +23,16 @@ var is_bonus_bridge: bool = false
 
 # Camera & environment
 var _world_env: WorldEnvironment
+var _env: Environment
 var _sky_mat: ProceduralSkyMaterial
 var _sun_light: DirectionalLight3D
 var _camera: Camera3D
-var _cam_target_pos: Vector3 = Vector3(0.0, 3.4, 8.6)
-var _cam_look_at: Vector3 = Vector3(0.0, 0.30, 0.0)
+var _cam_target_pos: Vector3 = Vector3(0.0, 2.75, 8.2)
+var _cam_look_at: Vector3 = Vector3(0.0, -0.82, 0.0)
 
 # Scene containers
+var _bg_scenery_root: Node3D
+var _foam_rings: Array[MeshInstance3D] = []
 var _diorama_root: Node3D
 var _left_island: Node3D
 var _right_island: Node3D
@@ -122,6 +125,10 @@ func _ready() -> void:
 	_build_sky_decor()
 	_build_water()
 
+	_bg_scenery_root = Node3D.new()
+	add_child(_bg_scenery_root)
+	_rebuild_bg_scenery()
+
 	_diorama_root = Node3D.new()
 	add_child(_diorama_root)
 
@@ -152,30 +159,35 @@ func _ready() -> void:
 
 func _build_environment() -> void:
 	_world_env = WorldEnvironment.new()
-	var env := Environment.new()
+	_env = Environment.new()
 	_sky_mat = ProceduralSkyMaterial.new()
 	_sky_mat.sky_top_color = theme["sky_top"]
 	_sky_mat.sky_horizon_color = theme["sky_horizon"]
-	_sky_mat.ground_horizon_color = theme["water_color"]
-	_sky_mat.ground_bottom_color = theme["water_deep"]
-	_sky_mat.sun_angle_max = 22.0
+	_sky_mat.ground_horizon_color = theme["sky_horizon"]
+	_sky_mat.ground_bottom_color = theme["water_color"]
+	_sky_mat.sun_angle_max = 24.0
 
 	var sky := Sky.new()
 	sky.sky_material = _sky_mat
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.95, 0.96, 1.0)
-	env.ambient_light_energy = 0.78
-	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	_world_env.environment = env
+	_env.background_mode = Environment.BG_SKY
+	_env.sky = sky
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_env.ambient_light_color = Color(0.95, 0.96, 1.0)
+	_env.ambient_light_energy = 0.62
+	_env.fog_enabled = true
+	_env.fog_light_color = theme["sky_horizon"]
+	_env.fog_density = 0.0085
+	_env.fog_sky_affect = 0.22
+	_env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	_env.tonemap_exposure = 1.04
+	_world_env.environment = _env
 	add_child(_world_env)
 
 	_sun_light = DirectionalLight3D.new()
 	_sun_light.position = Vector3(6.5, 11.5, 7.5)
 	_sun_light.rotation_degrees = Vector3(-48.0, 32.0, 0.0)
 	_sun_light.light_color = Color(1.0, 0.97, 0.90)
-	_sun_light.light_energy = 1.15
+	_sun_light.light_energy = 1.32
 	_sun_light.shadow_enabled = not (OS.has_feature("android") or OS.has_feature("ios"))
 	_sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	_sun_light.shadow_bias = 0.04
@@ -336,22 +348,29 @@ render_mode cull_back, specular_schlick_ggx;
 
 uniform vec4 shallow_col : source_color = vec4(0.12, 0.65, 0.88, 1.0);
 uniform vec4 deep_col : source_color = vec4(0.04, 0.45, 0.52, 1.0);
+uniform vec4 horizon_col : source_color = vec4(0.75, 0.91, 1.0, 1.0);
 uniform float wave_speed = 1.4;
 uniform float wave_amp = 0.08;
 uniform float surface_roughness = 0.22;
 
+varying float v_dist;
+
 void vertex() {
 	float w = sin(VERTEX.x * 0.42 + TIME * wave_speed) * cos(VERTEX.z * 0.36 + TIME * wave_speed * 0.85);
 	VERTEX.y += w * wave_amp;
+	vec3 wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_dist = length(wpos.xz);
 }
 
 void fragment() {
 	float dist = clamp(length(UV - vec2(0.5)) * 2.1, 0.0, 1.0);
 	float r1 = sin(UV.x * 64.0 + TIME * wave_speed * 1.5) * cos(UV.y * 54.0 - TIME * wave_speed * 1.1);
 	float r2 = sin((UV.x + UV.y) * 42.0 - TIME * wave_speed * 1.2);
-	float foam = smoothstep(0.76, 0.96, (r1 + r2) * 0.5) * 0.24;
-	vec3 col = mix(shallow_col.rgb, deep_col.rgb, dist * 0.62) + vec3(foam);
-	ALBEDO = col;
+	float foam = smoothstep(0.76, 0.96, (r1 + r2) * 0.5) * 0.20;
+	float sparkle = pow(max(0.0, sin(UV.x * 115.0 + TIME * 1.8) * cos(UV.y * 95.0 - TIME * 1.3)), 14.0) * 0.34;
+	vec3 col = mix(shallow_col.rgb, deep_col.rgb, dist * 0.52) + vec3(foam + sparkle);
+	float h_blend = smoothstep(16.0, 42.0, v_dist);
+	ALBEDO = mix(col, horizon_col.rgb, h_blend);
 	ROUGHNESS = surface_roughness;
 	METALLIC = 0.06;
 }
@@ -360,6 +379,7 @@ void fragment() {
 	_water_shader_mat.shader = sh
 	_water_shader_mat.set_shader_parameter("shallow_col", theme["water_color"])
 	_water_shader_mat.set_shader_parameter("deep_col", theme["water_deep"])
+	_water_shader_mat.set_shader_parameter("horizon_col", theme["sky_horizon"])
 	_water_mesh.material_override = _water_shader_mat
 	add_child(_water_mesh)
 
@@ -382,11 +402,15 @@ func set_theme(new_theme: Dictionary) -> void:
 	if _sky_mat != null:
 		_sky_mat.sky_top_color = theme["sky_top"]
 		_sky_mat.sky_horizon_color = theme["sky_horizon"]
-		_sky_mat.ground_horizon_color = theme["water_color"]
-		_sky_mat.ground_bottom_color = theme["water_deep"]
+		_sky_mat.ground_horizon_color = theme["sky_horizon"]
+		_sky_mat.ground_bottom_color = theme["water_color"]
+	if _env != null:
+		_env.fog_light_color = theme["sky_horizon"]
+		_env.ambient_light_energy = 0.78 if pt in ["space", "volcano"] else 0.62
 	if _water_shader_mat != null:
 		_water_shader_mat.set_shader_parameter("shallow_col", theme["water_color"])
 		_water_shader_mat.set_shader_parameter("deep_col", theme["water_deep"])
+		_water_shader_mat.set_shader_parameter("horizon_col", theme["sky_horizon"])
 		_water_shader_mat.set_shader_parameter("wave_speed", 0.25 if pt == "desert" else (1.9 if pt == "volcano" else 1.4))
 		_water_shader_mat.set_shader_parameter("wave_amp", 0.02 if pt == "desert" else 0.09)
 		_water_shader_mat.set_shader_parameter("surface_roughness", 0.82 if pt == "desert" else 0.20)
@@ -401,11 +425,10 @@ func set_theme(new_theme: Dictionary) -> void:
 		(c["node"] as Node3D).visible = (pt != "space")
 	if _butterfly != null:
 		_butterfly.visible = (pt in ["forest", "river", "meadow"])
-	if _world_env != null and _world_env.environment != null:
-		_world_env.environment.ambient_light_energy = 0.90 if pt in ["space", "volcano"] else 0.76
 	if pt != _last_prop_type:
 		_last_prop_type = pt
 		_rebuild_weather(pt)
+		_rebuild_bg_scenery()
 
 
 func set_active(active: bool) -> void:
@@ -515,9 +538,28 @@ func show_spatial_cubes(voxels: Array, cols: int, rows: int) -> void:
 
 	var center_y: float = float(max_y + 1) * step * 0.42
 	_spatial_root.position = Vector3(0.0, 0.15 - center_y * 0.35, 0.0)
-	_cam_target_pos = Vector3(0.0, 2.35, 6.2 + float(maxi(cols, rows) - 2) * 1.15)
-	_cam_look_at = Vector3(0.0, 0.55, 0.0)
+	_cam_target_pos = Vector3(0.0, 2.25, 6.4 + float(maxi(cols, rows) - 2) * 1.10)
+	_cam_look_at = Vector3(0.0, -0.35, 0.0)
 	_spawn_sparkles(Vector3(0.0, 1.0, 0.0), 14, _get_active_trail_colors())
+
+
+func _compute_bridge_camera() -> void:
+	if _camera == null:
+		return
+	var vps: Vector2 = _camera.get_viewport().get_visible_rect().size
+	var asp: float = (vps.x / vps.y) if vps.y > 0.0 else 0.6
+	if asp > 1.0:
+		_camera.keep_aspect = Camera3D.KEEP_HEIGHT
+		var cam_z: float = (7.4 + float(max(0, gap_count - 2)) * 0.98) * clampf(1.16 - (asp - 1.0) * 0.14, 0.92, 1.16)
+		var cam_y: float = 2.75 + float(max(0, gap_count - 2)) * 0.20
+		_cam_target_pos = Vector3(0.0, cam_y, cam_z)
+		_cam_look_at = Vector3(0.0, -0.82, 0.0)
+	else:
+		_camera.keep_aspect = Camera3D.KEEP_WIDTH
+		var cam_z_p: float = 8.1 + float(max(0, gap_count - 2)) * 1.12
+		var cam_y_p: float = 3.0 + float(max(0, gap_count - 2)) * 0.24
+		_cam_target_pos = Vector3(0.0, cam_y_p, cam_z_p)
+		_cam_look_at = Vector3(0.0, -0.25, 0.0)
 
 
 func hide_spatial_cubes(with_burst: bool = false) -> void:
@@ -526,19 +568,7 @@ func hide_spatial_cubes(with_burst: bool = false) -> void:
 	_spatial_active = false
 	_spatial_root.visible = false
 	_diorama_root.visible = true
-	var cam_z: float = 8.1 + float(max(0, gap_count - 2)) * 1.12
-	var cam_y: float = 3.0 + float(max(0, gap_count - 2)) * 0.24
-	if _camera != null:
-		var vps: Vector2 = _camera.get_viewport().get_visible_rect().size
-		var asp: float = (vps.x / vps.y) if vps.y > 0.0 else 0.6
-		if asp > 1.0:
-			_camera.keep_aspect = Camera3D.KEEP_HEIGHT
-			cam_z *= clampf(1.22 - (asp - 1.0) * 0.18, 0.96, 1.22)
-			cam_y *= 0.96
-		else:
-			_camera.keep_aspect = Camera3D.KEEP_WIDTH
-	_cam_target_pos = Vector3(0.0, cam_y, cam_z)
-	_cam_look_at = Vector3(0.0, 0.22, 0.0)
+	_compute_bridge_camera()
 
 
 func rotate_spatial_cubes(drag_delta: Vector2) -> void:
@@ -657,24 +687,12 @@ func setup_bridge(new_gap_count: int, final_bridge: bool, new_locked_slots: Dict
 	_left_hero_pos = Vector3(-_cliff_edge_x - 1.0, _deck_y, 0.0)
 	_right_hero_pos = Vector3(_cliff_edge_x + 1.0, _deck_y, 0.0)
 
-	# Keep full 2..9 letter bridge + both islands + character + goal crisply framed in portrait mobile!
+	# Keep full 2..9 letter bridge + both islands + character + goal crisply framed above the bottom dock!
 	_spatial_active = false
 	if _spatial_root != null:
 		_spatial_root.visible = false
 	_diorama_root.visible = true
-	var cam_z: float = 8.1 + float(max(0, gap_count - 2)) * 1.12
-	var cam_y: float = 3.0 + float(max(0, gap_count - 2)) * 0.24
-	if _camera != null:
-		var vps: Vector2 = _camera.get_viewport().get_visible_rect().size
-		var asp: float = (vps.x / vps.y) if vps.y > 0.0 else 0.6
-		if asp > 1.0:
-			_camera.keep_aspect = Camera3D.KEEP_HEIGHT
-			cam_z *= clampf(1.22 - (asp - 1.0) * 0.18, 0.96, 1.22)
-			cam_y *= 0.96
-		else:
-			_camera.keep_aspect = Camera3D.KEEP_WIDTH
-	_cam_target_pos = Vector3(0.0, cam_y, cam_z)
-	_cam_look_at = Vector3(0.0, 0.22, 0.0)
+	_compute_bridge_camera()
 
 	_rebuild_islands()
 	_rebuild_props_and_goal()
@@ -695,16 +713,7 @@ func update_camera_for_viewport() -> void:
 	if _spatial_active:
 		_camera.keep_aspect = Camera3D.KEEP_HEIGHT if asp > 1.0 else Camera3D.KEEP_WIDTH
 		return
-	var cam_z: float = 8.1 + float(max(0, gap_count - 2)) * 1.12
-	var cam_y: float = 3.0 + float(max(0, gap_count - 2)) * 0.24
-	if asp > 1.0:
-		_camera.keep_aspect = Camera3D.KEEP_HEIGHT
-		cam_z *= clampf(1.22 - (asp - 1.0) * 0.18, 0.96, 1.22)
-		cam_y *= 0.96
-	else:
-		_camera.keep_aspect = Camera3D.KEEP_WIDTH
-	_cam_target_pos = Vector3(0.0, cam_y, cam_z)
-	_cam_look_at = Vector3(0.0, 0.22, 0.0)
+	_compute_bridge_camera()
 
 
 func set_slot_letters(new_slot_letters: Array[String], changed_idx: int = -1, added: bool = false) -> void:
@@ -830,72 +839,195 @@ func _clear_children(node: Node) -> void:
 		c.queue_free()
 
 
+func _rebuild_bg_scenery() -> void:
+	if _bg_scenery_root == null:
+		return
+	_clear_children(_bg_scenery_root)
+	var pt: String = str(theme.get("prop_type", "forest"))
+	var horiz: Color = theme.get("sky_horizon", Color("#BDE0FE"))
+	var base_top: Color = theme.get("cliff_top", Color("#51CF66"))
+	var base_body: Color = theme.get("cliff_body", Color("#8D6E63"))
+	var tint_hill: Color = base_top.lerp(horiz, 0.45)
+	var tint_rock: Color = base_body.lerp(horiz, 0.45)
+	var hill_mat := _mat(tint_hill, 0.88, 0.0)
+	var rock_mat := _mat(tint_rock, 0.90, 0.0)
+
+	var spots: Array = [
+		{"pos": Vector3(-19.0, -2.0, -25.0), "sx": 4.4, "sy": 2.9, "sz": 3.4},
+		{"pos": Vector3(-11.5, -2.0, -21.0), "sx": 3.5, "sy": 2.2, "sz": 2.8},
+		{"pos": Vector3(-4.2, -2.0, -28.0), "sx": 4.9, "sy": 3.2, "sz": 3.6},
+		{"pos": Vector3(5.0, -2.0, -26.5), "sx": 4.2, "sy": 2.6, "sz": 3.2},
+		{"pos": Vector3(12.8, -2.0, -20.5), "sx": 3.4, "sy": 2.1, "sz": 2.7},
+		{"pos": Vector3(19.6, -2.0, -25.5), "sx": 4.6, "sy": 3.0, "sz": 3.5}
+	]
+
+	match pt:
+		"snow":
+			var snow_cap_mat := _mat(Color.WHITE.lerp(horiz, 0.25), 0.78, 0.0)
+			for sp in spots:
+				var pos: Vector3 = sp["pos"]
+				var h: float = float(sp["sy"]) * 2.5
+				var r: float = float(sp["sx"]) * 0.95
+				var m := _add_cone(_bg_scenery_root, pos + Vector3(0.0, h * 0.45, 0.0), r, h, rock_mat)
+				(m.mesh as CylinderMesh).radial_segments = 7
+				var cap := _add_cone(_bg_scenery_root, pos + Vector3(0.0, h * 0.76, 0.0), r * 0.42, h * 0.42, snow_cap_mat)
+				(cap.mesh as CylinderMesh).radial_segments = 7
+		"desert":
+			var dune_mat := _mat(Color("#E6B85C").lerp(horiz, 0.42), 0.88, 0.0)
+			for i in range(spots.size()):
+				var sp: Dictionary = spots[i]
+				var pos: Vector3 = sp["pos"]
+				_add_sphere(_bg_scenery_root, pos, Vector3(float(sp["sx"]) * 1.35, float(sp["sy"]) * 0.85, float(sp["sz"])), dune_mat)
+				if i == 1 or i == 4:
+					var pyr := _add_cone(_bg_scenery_root, pos + Vector3(0.0, 2.2, 1.4), 2.4, 4.4, dune_mat)
+					(pyr.mesh as CylinderMesh).radial_segments = 4
+					pyr.rotation_degrees.y = 45.0
+		"volcano":
+			var lava_mat := _unlit_mat(Color("#FF6B35").lerp(horiz, 0.25))
+			var vrock_mat := _mat(Color("#3A2E39").lerp(horiz, 0.42), 0.92, 0.0)
+			for i in range(spots.size()):
+				var sp: Dictionary = spots[i]
+				var pos: Vector3 = sp["pos"]
+				var h: float = float(sp["sy"]) * 2.4
+				var r: float = float(sp["sx"]) * 0.92
+				var peak := _add_cyl(_bg_scenery_root, pos + Vector3(0.0, h * 0.44, 0.0), r * 0.22, r, h, vrock_mat)
+				(peak.mesh as CylinderMesh).radial_segments = 7
+				if i % 2 == 0:
+					_add_sphere(_bg_scenery_root, pos + Vector3(0.0, h * 0.90, 0.0), Vector3(r * 0.24, 0.35, r * 0.24), lava_mat)
+		"space":
+			var p_cols: Array[Color] = [Color("#74C0FC"), Color("#FF922B"), Color("#B197FC")]
+			var p_pos: Array[Vector3] = [Vector3(-13.5, 4.6, -24.0), Vector3(0.5, 5.8, -30.0), Vector3(14.0, 3.8, -22.5)]
+			var p_rad: Array[float] = [1.85, 2.35, 1.45]
+			for i in range(3):
+				var pl := Node3D.new()
+				pl.position = p_pos[i]
+				_add_sphere(pl, Vector3.ZERO, Vector3.ONE * p_rad[i], _mat(p_cols[i].lerp(horiz, 0.28), 0.65, 0.05))
+				if i == 1:
+					var ring := MeshInstance3D.new()
+					var tm := TorusMesh.new()
+					tm.inner_radius = p_rad[i] * 1.28
+					tm.outer_radius = p_rad[i] * 1.62
+					ring.mesh = tm
+					ring.rotation_degrees = Vector3(72.0, 0.0, -18.0)
+					ring.material_override = _unlit_mat(Color("#FFE066").lerp(horiz, 0.28))
+					pl.add_child(ring)
+				_bg_scenery_root.add_child(pl)
+		"castle", "crystal", "champion":
+			var spire_col: Color = Color("#63E6BE") if pt == "crystal" else (Color("#FFD43B") if pt == "champion" else Color("#94A3B8"))
+			var spire_mat := _mat(spire_col.lerp(horiz, 0.38), 0.55, 0.2)
+			for i in range(spots.size()):
+				var sp: Dictionary = spots[i]
+				var pos: Vector3 = sp["pos"]
+				_add_sphere(_bg_scenery_root, pos, Vector3(float(sp["sx"]), float(sp["sy"]), float(sp["sz"])), hill_mat)
+				var spire_h: float = float(sp["sy"]) * 1.15
+				var spire := _add_cone(_bg_scenery_root, pos + Vector3(0.0, float(sp["sy"]) * 0.85, 0.0), 0.68, spire_h, spire_mat)
+				(spire.mesh as CylinderMesh).radial_segments = 6 if pt == "crystal" else 8
+		_:
+			var pine_mat := _mat(Color("#2D8A4E").lerp(horiz, 0.45), 0.85, 0.0)
+			for i in range(spots.size()):
+				var sp: Dictionary = spots[i]
+				var pos: Vector3 = sp["pos"]
+				_add_sphere(_bg_scenery_root, pos, Vector3(float(sp["sx"]), float(sp["sy"]), float(sp["sz"])), hill_mat)
+				if i % 2 == 1:
+					var top_y: float = pos.y + float(sp["sy"]) * 0.86
+					var mini_t := _add_cone(_bg_scenery_root, Vector3(pos.x - 0.5, top_y + 0.65, pos.z), 0.55, 1.45, pine_mat)
+					(mini_t.mesh as CylinderMesh).radial_segments = 8
+					var mini_t2 := _add_cone(_bg_scenery_root, Vector3(pos.x + 0.7, top_y + 0.45, pos.z + 0.2), 0.42, 1.1, pine_mat)
+					(mini_t2.mesh as CylinderMesh).radial_segments = 8
+
+
 func _rebuild_islands() -> void:
 	_clear_children(_left_island)
 	_clear_children(_right_island)
+	_foam_rings.clear()
 	_build_island_into(_left_island, -_cliff_edge_x - 2.4, -1.0)
 	_build_island_into(_right_island, _cliff_edge_x + 2.4, 1.0)
 
 
 func _build_island_into(target: Node3D, center_x: float, side_sign: float) -> void:
-	var island_w: float = 4.8
-	var island_d: float = 4.4
-
+	# Multi-tier plush rounded stylized island
 	var body := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(island_w, 3.6, island_d)
+	var bm := CylinderMesh.new()
+	bm.top_radius = 2.45
+	bm.bottom_radius = 1.90
+	bm.height = 3.2
+	bm.radial_segments = 14
 	body.mesh = bm
-	body.position = Vector3(center_x, -1.95, -0.2)
-	body.material_override = _mat(theme["cliff_body"], 0.85, 0.0)
+	body.position = Vector3(center_x, -1.92, -0.15)
+	body.scale = Vector3(1.12, 1.0, 0.90)
+	body.material_override = _mat(theme["cliff_body"], 0.82, 0.0)
 	target.add_child(body)
 
 	var skirt := MeshInstance3D.new()
-	var sm := BoxMesh.new()
-	sm.size = Vector3(island_w * 0.90, 1.4, island_d * 0.90)
+	var sm := CylinderMesh.new()
+	sm.top_radius = 2.02
+	sm.bottom_radius = 1.65
+	sm.height = 1.4
+	sm.radial_segments = 14
 	skirt.mesh = sm
-	skirt.position = Vector3(center_x, -3.1, -0.2)
-	skirt.material_override = _mat(theme["cliff_shadow"], 0.9, 0.0)
+	skirt.position = Vector3(center_x, -3.05, -0.15)
+	skirt.scale = Vector3(1.12, 1.0, 0.90)
+	skirt.material_override = _mat(theme["cliff_shadow"], 0.90, 0.0)
 	target.add_child(skirt)
 
 	var cap := MeshInstance3D.new()
-	var cm := BoxMesh.new()
-	cm.size = Vector3(island_w + 0.35, 0.42, island_d + 0.35)
+	var cm := CylinderMesh.new()
+	cm.top_radius = 2.52
+	cm.bottom_radius = 2.66
+	cm.height = 0.42
+	cm.radial_segments = 14
 	cap.mesh = cm
-	cap.position = Vector3(center_x, -0.21, -0.2)
-	cap.material_override = _mat(theme["cliff_top"], 0.72, 0.0)
+	cap.position = Vector3(center_x, -0.21, -0.15)
+	cap.scale = Vector3(1.13, 1.0, 0.92)
+	cap.material_override = _mat(theme["cliff_top"], 0.65, 0.0)
 	target.add_child(cap)
 
 	var strip := MeshInstance3D.new()
-	var stm := BoxMesh.new()
-	stm.size = Vector3(island_w + 0.36, 0.13, 0.25)
+	var stm := CylinderMesh.new()
+	stm.top_radius = 2.28
+	stm.bottom_radius = 2.38
+	stm.height = 0.08
+	stm.radial_segments = 14
 	strip.mesh = stm
-	strip.position = Vector3(center_x, -0.06, island_d * 0.5 - 0.12)
-	strip.material_override = _mat(theme["cliff_highlight"], 0.65, 0.0)
+	strip.position = Vector3(center_x, 0.02, -0.15)
+	strip.scale = Vector3(1.11, 1.0, 0.90)
+	strip.material_override = _mat(theme["cliff_highlight"], 0.58, 0.0)
 	target.add_child(strip)
 
-	# Anchor posts
-	var post_x: float = center_x - side_sign * (island_w * 0.5 - 0.12)
-	var post_mat := _mat(Color("#7F4F24"), 0.8, 0.0)
-	var cap_mat := _mat(Color("#FFD166") if is_bonus_bridge else Color("#B07D4F"), 0.55, 0.2 if is_bonus_bridge else 0.0)
+	# Animated water foam shoreline ring
+	var foam := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 2.18
+	tm.outer_radius = 2.58
+	tm.rings = 20
+	tm.ring_segments = 8
+	foam.mesh = tm
+	foam.position = Vector3(center_x, -1.78, -0.15)
+	foam.scale = Vector3(1.13, 0.25, 0.92)
+	foam.material_override = _unlit_mat(Color(1.0, 1.0, 1.0, 0.58), true)
+	target.add_child(foam)
+	_foam_rings.append(foam)
+
+	# Modernized bridge anchor posts with brass collars & warm glowing lanterns
+	var post_x: float = center_x - side_sign * 2.38
+	var post_mat := _mat(Color("#7F4F24"), 0.78, 0.0)
+	var brass_mat := _mat(Color("#F4C430"), 0.30, 0.55)
+	var glow_mat := _unlit_mat(Color("#FFF3BF"))
+	var iron_mat := _mat(Color("#4A3728"), 0.55, 0.35)
 	for pz in [-0.72, 0.72]:
 		var post := MeshInstance3D.new()
 		var pm := CylinderMesh.new()
-		pm.top_radius = 0.13
-		pm.bottom_radius = 0.15
-		pm.height = 1.05
+		pm.top_radius = 0.12
+		pm.bottom_radius = 0.16
+		pm.height = 1.08
 		post.mesh = pm
-		post.position = Vector3(post_x, 0.42, pz)
+		post.position = Vector3(post_x, 0.44, pz)
 		post.material_override = post_mat
 		target.add_child(post)
 
-		var pcap := MeshInstance3D.new()
-		var pcm := SphereMesh.new()
-		pcm.radius = 0.16
-		pcm.height = 0.24
-		pcap.mesh = pcm
-		pcap.position = Vector3(post_x, 0.96, pz)
-		pcap.material_override = cap_mat
-		target.add_child(pcap)
+		_add_cyl(target, Vector3(post_x, 0.94, pz), 0.145, 0.145, 0.10, brass_mat)
+		_add_sphere(target, Vector3(post_x, 1.11, pz), Vector3(0.15, 0.16, 0.15), glow_mat)
+		_add_cyl(target, Vector3(post_x, 1.28, pz), 0.02, 0.18, 0.12, iron_mat)
 
 
 func _rebuild_props_and_goal() -> void:
@@ -1204,8 +1336,8 @@ func _rebuild_bridge_slots() -> void:
 			var p1 := Vector3(lerpf(left_x, right_x, u1), 0.78 - sin(u1 * PI) * 0.28, rz)
 			var seg := MeshInstance3D.new()
 			var cm := CylinderMesh.new()
-			cm.top_radius = 0.045
-			cm.bottom_radius = 0.045
+			cm.top_radius = 0.055
+			cm.bottom_radius = 0.055
 			cm.height = p0.distance_to(p1)
 			seg.mesh = cm
 			seg.position = (p0 + p1) * 0.5
@@ -1302,16 +1434,31 @@ func _rebuild_bridge_slots() -> void:
 		ptm.size = Vector3(_plank_w - 0.04, 0.16, 1.16)
 		plank_top.mesh = ptm
 		plank_top.position.y = 0.09
-		plank_top.material_override = _mat(top_col, rough_v, metal_v)
+		var top_mat: StandardMaterial3D = _mat(top_col, rough_v, metal_v)
+		top_mat.clearcoat_enabled = true
+		top_mat.clearcoat = 0.35
+		top_mat.clearcoat_roughness = 0.25
+		plank_top.material_override = top_mat
 		plank.add_child(plank_top)
 
-		var bolt_mat := _mat(Color("#FFFFFF") if is_pre_locked else Color("#8D5524"), 0.35, 0.45)
+		# Sleek brass/wood side trim strips for modern depth
+		var trim_mat := _mat(Color("#D4A33A") if is_pre_locked else base_col.darkened(0.18), 0.40, 0.35)
+		for sz in [-0.61, 0.61]:
+			var trim := MeshInstance3D.new()
+			var trbm := BoxMesh.new()
+			trbm.size = Vector3(_plank_w, 0.08, 0.08)
+			trim.mesh = trbm
+			trim.position = Vector3(0.0, 0.04, sz)
+			trim.material_override = trim_mat
+			plank.add_child(trim)
+
+		var bolt_mat := _mat(Color("#FFFFFF") if is_pre_locked else Color("#F4C430"), 0.30, 0.55)
 		for bx in [-1.0, 1.0]:
 			for bz in [-1.0, 1.0]:
-				var bolt := _add_cyl(plank, Vector3(bx * (_plank_w * 0.35), 0.17, bz * 0.42), 0.04, 0.04, 0.06, bolt_mat)
+				var bolt := _add_cyl(plank, Vector3(bx * (_plank_w * 0.35), 0.17, bz * 0.42), 0.042, 0.042, 0.06, bolt_mat)
 				bolt.name = "Bolt"
 
-		var vr_mat := _mat(Color("#D4A373"), 0.85, 0.0)
+		var vr_mat := _mat(Color("#E9C46A"), 0.45, 0.35)
 		for rz in [-0.60, 0.60]:
 			_add_cyl(plank, Vector3(0.0, 0.42, rz), 0.025, 0.025, 0.68, vr_mat)
 
@@ -1372,7 +1519,11 @@ func _apply_slot_label(lbl: Label3D, raw_text: String, is_pre_locked: bool) -> v
 
 
 func _set_plank_tint(s: Dictionary, top_col: Color, base_col: Color) -> void:
-	(s["plank_top"] as MeshInstance3D).material_override = _mat(top_col, 0.44, 0.12)
+	var tm: StandardMaterial3D = _mat(top_col, 0.44, 0.12)
+	tm.clearcoat_enabled = true
+	tm.clearcoat = 0.35
+	tm.clearcoat_roughness = 0.25
+	(s["plank_top"] as MeshInstance3D).material_override = tm
 	(s["plank_base"] as MeshInstance3D).material_override = _mat(base_col, 0.66, 0.06)
 
 
@@ -1815,6 +1966,11 @@ func _process(delta: float) -> void:
 		rm.position.x += dt * (0.45 + float(i % 3) * 0.15)
 		if rm.position.x > 11.5:
 			rm.position.x = -11.5
+
+	for i in range(_foam_rings.size()):
+		var fr: MeshInstance3D = _foam_rings[i]
+		var fp: float = 1.0 + sin(_time * 2.2 + float(i)) * 0.035
+		fr.scale = Vector3(1.13 * fp, 0.25, 0.92 * fp)
 
 	if _butterfly != null and _butterfly.visible:
 		_butterfly.position = Vector3(-1.5 + sin(_time * 0.9) * 2.6, 2.6 + cos(_time * 2.6) * 0.35, -1.8)

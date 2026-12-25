@@ -54,6 +54,16 @@ var best_blitz_math: int = 0
 var best_blitz_word: int = 0
 var total_score: int = 0
 var coins: int = 0
+var trophies: int = 0
+var study_seconds: float = 0.0
+var daily_activities_date: String = ""
+var daily_activities_count: int = 0
+var daily_gift_claimed_date: String = ""
+var last_iq_score: int = 0
+var last_iq_label: String = ""
+var arena_wins: int = 0
+var arena_draws: int = 0
+var arena_losses: int = 0
 var best_combo: int = 0
 var math_solved_count: int = 0
 var preschool_solved_count: int = 0
@@ -443,6 +453,16 @@ func _reset_in_memory_state() -> void:
 	best_blitz_word = 0
 	total_score = 0
 	coins = 0
+	trophies = 0
+	study_seconds = 0.0
+	daily_activities_date = ""
+	daily_activities_count = 0
+	daily_gift_claimed_date = ""
+	last_iq_score = 0
+	last_iq_label = ""
+	arena_wins = 0
+	arena_draws = 0
+	arena_losses = 0
 	best_combo = 0
 	math_solved_count = 0
 	preschool_solved_count = 0
@@ -515,7 +535,19 @@ func load_data() -> void:
 	best_blitz_word = int(parsed.get("best_blitz_word", 0))
 	total_score = int(parsed.get("total_score", 0))
 	coins = int(parsed.get("coins", 0))
+	trophies = int(parsed.get("trophies", 0))
+	study_seconds = float(parsed.get("study_seconds", 0.0))
+	daily_activities_date = str(parsed.get("daily_activities_date", ""))
+	daily_activities_count = int(parsed.get("daily_activities_count", 0))
+	daily_gift_claimed_date = str(parsed.get("daily_gift_claimed_date", ""))
+	last_iq_score = int(parsed.get("last_iq_score", 0))
+	last_iq_label = str(parsed.get("last_iq_label", ""))
+	arena_wins = int(parsed.get("arena_wins", 0))
+	arena_draws = int(parsed.get("arena_draws", 0))
+	arena_losses = int(parsed.get("arena_losses", 0))
 	best_combo = int(parsed.get("best_combo", 0))
+	if trophies <= 0 and (total_score > 0 or get_total_stars() > 0):
+		trophies = int(total_score / 4) + get_total_stars() * 12
 	math_solved_count = int(parsed.get("math_solved_count", 0))
 	preschool_solved_count = int(parsed.get("preschool_solved_count", 0))
 	logic_solved_count = int(parsed.get("logic_solved_count", 0))
@@ -618,6 +650,16 @@ func save_data() -> void:
 		"best_blitz_word": best_blitz_word,
 		"total_score": total_score,
 		"coins": coins,
+		"trophies": trophies,
+		"study_seconds": study_seconds,
+		"daily_activities_date": daily_activities_date,
+		"daily_activities_count": daily_activities_count,
+		"daily_gift_claimed_date": daily_gift_claimed_date,
+		"last_iq_score": last_iq_score,
+		"last_iq_label": last_iq_label,
+		"arena_wins": arena_wins,
+		"arena_draws": arena_draws,
+		"arena_losses": arena_losses,
 		"best_combo": best_combo,
 		"math_solved_count": math_solved_count,
 		"preschool_solved_count": preschool_solved_count,
@@ -1034,3 +1076,146 @@ func get_next_playable_level_id_for(subject: String) -> int:
 			if get_level_stars(int(lvl["id"])) == 0:
 				return int(lvl["id"])
 	return fallback_id
+
+
+# ==================== BILSEMPLUS PROGRESSION, TROPHIES, GOALS & LEAGUE ====================
+func add_trophies(delta: int) -> void:
+	trophies = maxi(0, trophies + delta)
+	save_data_deferred()
+
+
+func add_study_seconds(sec: float) -> void:
+	if sec > 0.0 and sec < 10.0:
+		study_seconds += sec
+
+
+func get_study_minutes() -> int:
+	var mins: int = int(study_seconds / 60.0)
+	if mins <= 0 and (get_total_stars() > 0 or total_score > 0):
+		return 1
+	return mins
+
+
+func get_daily_goal_progress() -> int:
+	var today: String = Time.get_date_string_from_system()
+	if daily_activities_date != today:
+		return 0
+	return clampi(daily_activities_count, 0, 3)
+
+
+func is_daily_gift_claimed() -> bool:
+	return daily_gift_claimed_date == Time.get_date_string_from_system()
+
+
+func record_daily_activity() -> int:
+	var today: String = Time.get_date_string_from_system()
+	if daily_activities_date != today:
+		daily_activities_date = today
+		daily_activities_count = 0
+	if daily_activities_count < 3:
+		daily_activities_count += 1
+	_advance_daily_streak_once_today()
+	save_data()
+	return daily_activities_count
+
+
+func claim_daily_gift() -> bool:
+	var today: String = Time.get_date_string_from_system()
+	if get_daily_goal_progress() < 3 or is_daily_gift_claimed():
+		return false
+	daily_gift_claimed_date = today
+	coins += 50
+	trophies += 30
+	total_score += 120
+	save_data()
+	return true
+
+
+func record_iq_result(score: int, label: String) -> void:
+	last_iq_score = score
+	last_iq_label = label
+	save_data()
+
+
+func record_arena_result(outcome: String) -> void:
+	if outcome == "win":
+		arena_wins += 1
+		add_trophies(30)
+		coins += 40
+		total_score += 180
+	elif outcome == "draw":
+		arena_draws += 1
+		add_trophies(8)
+		coins += 15
+		total_score += 80
+	else:
+		arena_losses += 1
+		add_trophies(-15)
+		coins += 5
+		total_score += 30
+	record_daily_activity()
+	save_data()
+
+
+func get_completed_levels_count() -> int:
+	var c: int = 0
+	for v in stars_by_level.values():
+		if int(v) > 0:
+			c += 1
+	return c
+
+
+func get_total_correct(filter_subject: String = "all") -> int:
+	var total: int = 0
+	for meta in SKILL_META:
+		if filter_subject != "all" and str(meta["subject"]) != filter_subject:
+			continue
+		var cid: String = str(meta["id"])
+		if skill_stats.has(cid):
+			total += int(skill_stats[cid].get("ok", 0))
+	return total
+
+
+func get_total_wrong(filter_subject: String = "all") -> int:
+	var total: int = 0
+	for meta in SKILL_META:
+		if filter_subject != "all" and str(meta["subject"]) != filter_subject:
+			continue
+		var cid: String = str(meta["id"])
+		if skill_stats.has(cid):
+			total += int(skill_stats[cid].get("wrong", 0))
+	return total
+
+
+func get_overall_accuracy(filter_subject: String = "all") -> int:
+	var ok: int = get_total_correct(filter_subject)
+	var wr: int = get_total_wrong(filter_subject)
+	var tot: int = ok + wr
+	if tot <= 0:
+		return 0
+	return int(round(100.0 * float(ok) / float(tot)))
+
+
+func get_league_info() -> Dictionary:
+	if trophies >= 3000:
+		return {"name": "Galaksi Efsanesi", "tier": "En üst lig", "next": 0, "color": "#6C5CE7"}
+	elif trophies >= 1500:
+		return {"name": "Süpernova Ligi", "tier": "Sonraki: 3000 kupa", "next": 3000, "color": "#0EA5E9"}
+	elif trophies >= 700:
+		return {"name": "Gezegen Ligi", "tier": "Sonraki: 1500 kupa", "next": 1500, "color": "#12B886"}
+	elif trophies >= 250:
+		return {"name": "Yıldız Ligi", "tier": "Sonraki: 700 kupa", "next": 700, "color": "#F59F00"}
+	return {"name": "Kâşif Ligi", "tier": "Sonraki: 250 kupa", "next": 250, "color": "#64748B"}
+
+
+func get_avatar_art_for_char(char_id: String) -> String:
+	match char_id:
+		"fox": return "avatar_fox.svg"
+		"panda": return "avatar_panda.svg"
+		"bunny": return "avatar_bunny.svg"
+		"owl": return "avatar_owl.svg"
+		"penguin": return "avatar_penguin.svg"
+		"cat": return "avatar_cat.svg"
+		"robot": return "avatar_robot.svg"
+		"dragon": return "avatar_dragon.svg"
+		_: return "avatar_fox.svg"

@@ -12,6 +12,8 @@ var _players: Array[AudioStreamPlayer] = []
 var _next_player: int = 0
 var _streams: Dictionary = {}
 var _bgm_player: AudioStreamPlayer
+var _voice_player: AudioStreamPlayer
+var _voice_clip_cache: Dictionary = {}
 var _bgm_built: bool = false
 var _bgm_generating: bool = false
 var _bgm_task_id: int = -1
@@ -29,6 +31,8 @@ func _ready() -> void:
 	_bgm_player = AudioStreamPlayer.new()
 	_bgm_player.volume_db = BGM_NORMAL_DB
 	add_child(_bgm_player)
+	_voice_player = AudioStreamPlayer.new()
+	add_child(_voice_player)
 	_build_sounds()
 	call_deferred("_init_bgm")
 
@@ -485,14 +489,61 @@ func play_star_pop(star_idx: int = 0) -> void:
 	_vibrate(20)
 
 
+static func _sanitize_tts_text(raw: String) -> String:
+	var s: String = raw.replace("🪙", " altın ").replace("•", ", ").replace("×", " çarpı ")
+	s = s.replace("✓", "").replace("★", "").replace("☆", "")
+	var out: String = ""
+	for i in range(s.length()):
+		var cp: int = s.unicode_at(i)
+		if cp >= 0x2600 or cp == 0xFE0F or cp == 0x200D:
+			continue
+		out += s.substr(i, 1)
+	while out.find("  ") != -1:
+		out = out.replace("  ", " ")
+	return out.strip_edges()
+
+
+func speak_clip_or_tr(clip_id: String, fallback_text: String) -> void:
+	if not SaveManager.voice_enabled:
+		return
+	if clip_id != "":
+		var stream: AudioStream = null
+		if _voice_clip_cache.has(clip_id):
+			var cached: Variant = _voice_clip_cache[clip_id]
+			if cached is AudioStream:
+				stream = cached as AudioStream
+		else:
+			for ext in [".ogg", ".wav"]:
+				var path: String = "res://assets/audio/voice/%s%s" % [clip_id, ext]
+				if ResourceLoader.exists(path):
+					var loaded: Resource = load(path)
+					if loaded is AudioStream:
+						stream = loaded as AudioStream
+						break
+			_voice_clip_cache[clip_id] = stream
+		if stream != null and _voice_player != null:
+			DisplayServer.tts_stop()
+			_duck_timer = maxf(1.6, stream.get_length() + 0.3)
+			if SaveManager.sound_enabled:
+				_voice_player.stream = stream
+				_voice_player.play()
+			return
+	speak_tr(fallback_text)
+
+
 func speak_tr(text: String) -> void:
 	if not SaveManager.voice_enabled:
+		return
+	var clean: String = _sanitize_tts_text(text)
+	if clean == "":
 		return
 	if not _tts_checked:
 		_tts_checked = true
 		_detect_tr_voice()
 	if _tr_voice_id == "":
 		return
-	_duck_timer = clampf(float(text.length()) * 0.085, 1.4, 4.5)
+	if _voice_player != null and _voice_player.playing:
+		_voice_player.stop()
+	_duck_timer = clampf(float(clean.length()) * 0.085, 1.4, 4.5)
 	DisplayServer.tts_stop()
-	DisplayServer.tts_speak(text, _tr_voice_id, 90, 1.08, 0.95, 0, false)
+	DisplayServer.tts_speak(clean, _tr_voice_id, 90, 1.08, 0.95, 0, false)

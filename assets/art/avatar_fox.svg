@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+      <defs><radialGradient id="bg" cx="50%" cy="35%" r="68%"><stop offset="0%" stop-color="#FFE873"/><stop offset="100%" stop-color="#FFC226"/></radialGradient></defs>
+      <rect width="512" height="512" fill="url(#bg)"/>
+      <circle cx="96" cy="96" r="10" fill="#FFFFFF" opacity="0.5"/>
+      <circle cx="420" cy="110" r="7" fill="#FFFFFF" opacity="0.5"/>
+      <ellipse cx="256" cy="492" rx="150" ry="96" fill="#F27121"/>
+      <ellipse cx="256" cy="500" rx="82" ry="62" fill="#FFF7EB"/>
+      <g transform="translate(256,266) scale(2.55)">
+      <path d="M -52 -6 L -44 -74 L -6 -36 Z" fill="#F27121"/>
+      <path d="M -44 -74 L -48 -46 L -24 -54 Z" fill="#FFF7EB"/>
+      <path d="M 52 -6 L 44 -74 L 6 -36 Z" fill="#F27121"/>
+      <path d="M 44 -74 L 48 -46 L 24 -54 Z" fill="#FFF7EB"/>
+      <path d="M 0 -46 C 46 -46, 68 -8, 60 28 C 52 54, 26 68, 0 68 C -26 68, -52 54, -60 28 C -68 -8, -46 -46, 0 -46 Z" fill="#FF8C33"/>
+      <path d="M -58 22 C -38 8, -12 20, 0 32 C 12 20, 38 8, 58 22 C 50 52, 26 68, 0 68 C -26 68, -50 52, -58 22 Z" fill="#FFF7EB"/>
+      <circle cx="-22" cy="4" r="10" fill="#23140A"/><circle cx="22" cy="4" r="10" fill="#23140A"/>
+      <circle cx="-18" cy="0" r="3.5" fill="#FFFFFF"/><circle cx="26" cy="0" r="3.5" fill="#FFFFFF"/>
+      <ellipse cx="-38" cy="24" rx="10" ry="6" fill="#FF8585" opacity="0.5"/>
+      <ellipse cx="38" cy="24" rx="10" ry="6" fill="#FF8585" opacity="0.5"/>
+      <path d="M -11 26 Q 0 20 11 26 Q 5 38 0 38 Q -5 38 -11 26 Z" fill="#2E1B12"/>
+      <path d="M -14 46 Q 0 56 14 46" fill="none" stroke="#472716" stroke-width="4" stroke-linecap="round"/>
+    </g>
+    </svg>

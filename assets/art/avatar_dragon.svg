@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+      <defs><radialGradient id="bg" cx="50%" cy="35%" r="68%"><stop offset="0%" stop-color="#FFF0E8"/><stop offset="100%" stop-color="#FFCBB8"/></radialGradient></defs>
+      <rect width="512" height="512" fill="url(#bg)"/>
+      <path d="M 98.0 92.0 Q 102.5 103.5 114.0 108.0 Q 102.5 112.5 98.0 124.0 Q 93.5 112.5 82.0 108.0 Q 93.5 103.5 98.0 92.0 Z" fill="#FFD43B" opacity="0.90"/>
+      <path d="M 416.0 86.0 Q 421.0 99.0 434.0 104.0 Q 421.0 109.0 416.0 122.0 Q 411.0 109.0 398.0 104.0 Q 411.0 99.0 416.0 86.0 Z" fill="#FFFFFF" opacity="0.85"/>
+      <ellipse cx="256" cy="492" rx="154" ry="94" fill="#21A65B"/>
+      <ellipse cx="256" cy="500" rx="88" ry="62" fill="#FFE066"/>
+      <g transform="translate(256,274) scale(2.6)">
+      <polygon points="-36,-38 -52,-76 -14,-48" fill="#FFD43B" stroke="#D97706" stroke-width="3" stroke-linejoin="round"/>
+      <polygon points="36,-38 52,-76 14,-48" fill="#FFD43B" stroke="#D97706" stroke-width="3" stroke-linejoin="round"/>
+      <polygon points="0,-60 -12,-38 12,-38" fill="#FF922B"/>
+      <ellipse cx="0" cy="4" rx="60" ry="52" fill="#28C76F"/>
+      <ellipse cx="0" cy="24" rx="44" ry="28" fill="#B2F2BB"/>
+      <circle cx="-22" cy="-8" r="13" fill="#FFFFFF"/><circle cx="22" cy="-8" r="13" fill="#FFFFFF"/>
+      <circle cx="-20" cy="-8" r="8" fill="#1A261E"/><circle cx="24" cy="-8" r="8" fill="#1A261E"/>
+      <circle cx="-17" cy="-11" r="3" fill="#FFFFFF"/><circle cx="27" cy="-11" r="3" fill="#FFFFFF"/>
+      <circle cx="-12" cy="18" r="4" fill="#1B6B3A"/><circle cx="12" cy="18" r="4" fill="#1B6B3A"/>
+      <path d="M -18 32 Q 0 46 18 32" fill="none" stroke="#186034" stroke-width="4.5" stroke-linecap="round"/>
+    </g>
+    </svg>

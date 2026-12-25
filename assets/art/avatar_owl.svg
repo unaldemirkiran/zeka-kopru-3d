@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+      <defs><radialGradient id="bg" cx="50%" cy="35%" r="68%"><stop offset="0%" stop-color="#FFFDF5"/><stop offset="100%" stop-color="#FFE9B8"/></radialGradient></defs>
+      <rect width="512" height="512" fill="url(#bg)"/>
+      <g transform="translate(256,276) scale(2.65)">
+      <polygon points="-44,-34 -50,-74 -12,-50" fill="#7D5233"/>
+      <polygon points="44,-34 50,-74 12,-50" fill="#7D5233"/>
+      <ellipse cx="0" cy="14" rx="58" ry="68" fill="#8C5D3B"/>
+      <ellipse cx="0" cy="42" rx="40" ry="34" fill="#EDD6BC"/>
+      <circle cx="-22" cy="-10" r="24" fill="#F4E3CE"/>
+      <circle cx="22" cy="-10" r="24" fill="#F4E3CE"/>
+      <circle cx="-22" cy="-10" r="18" fill="#FFFFFF"/>
+      <circle cx="22" cy="-10" r="18" fill="#FFFFFF"/>
+      <circle cx="-19" cy="-9" r="10" fill="#23140A"/><circle cx="25" cy="-9" r="10" fill="#23140A"/>
+      <circle cx="-16" cy="-13" r="3.5" fill="#FFFFFF"/><circle cx="28" cy="-13" r="3.5" fill="#FFFFFF"/>
+      <circle cx="-22" cy="-10" r="22" fill="none" stroke="#6C5CE7" stroke-width="4"/>
+      <circle cx="22" cy="-10" r="22" fill="none" stroke="#6C5CE7" stroke-width="4"/>
+      <line x1="0" y1="-10" x2="0" y2="-10" stroke="#6C5CE7" stroke-width="4"/>
+      <polygon points="0,4 -11,22 11,22" fill="#FFA928"/>
+    </g>
+    </svg>
