@@ -32,6 +32,7 @@ var _active_page_idx: int = -1
 # Profil analysis tab state
 var _analysis_main_tab: String = "general"  # "general" | "skills"
 var _analysis_filter: String = "all"        # "all" | "logic" | "math"
+var _leaderboard_box: VBoxContainer
 
 
 func setup(font_bold: Font, font_reg: Font, safe_top: int = 16, safe_bottom: int = 18) -> void:
@@ -41,6 +42,8 @@ func setup(font_bold: Font, font_reg: Font, safe_top: int = 16, safe_bottom: int
 	_safe_bottom = safe_bottom
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if not ArenaNetwork.leaderboard_loaded.is_connected(_on_leaderboard_loaded):
+		ArenaNetwork.leaderboard_loaded.connect(_on_leaderboard_loaded)
 
 	var bg := ColorRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -387,7 +390,7 @@ func _build_yarismalar(vb: VBoxContainer) -> void:
 	atvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	atvb.add_theme_constant_override("separation", 1)
 	atvb.add_child(_make_label("1v1 Gezegen Düellosu", 19, UITheme.TEXT_DARK, true))
-	atvb.add_child(_make_label("Soruyu önce çöz, enerji köprüsünü ele geçir!", 12, UITheme.TEXT_MUTED, false, HORIZONTAL_ALIGNMENT_LEFT, true))
+	atvb.add_child(_make_label("Gerçek oyuncularla canlı 1v1 zeka düellosu!", 12, UITheme.TEXT_MUTED, false, HORIZONTAL_ALIGNMENT_LEFT, true))
 	a_top.add_child(atvb)
 	avb.add_child(a_top)
 
@@ -510,6 +513,17 @@ func _build_yarismalar(vb: VBoxContainer) -> void:
 	league_card.add_child(lhb)
 	vb.add_child(league_card)
 
+	# Canlı Sıralama (Gerçek Oyuncular)
+	vb.add_child(_make_label("Canlı Sıralama (İlk 5)", 18, UITheme.TEXT_DARK, true))
+	var lb_card := PanelContainer.new()
+	lb_card.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.SURFACE_WHITE, 24, UITheme.BORDER_LIGHT, 1, 10, 14, 12))
+	_leaderboard_box = VBoxContainer.new()
+	_leaderboard_box.add_theme_constant_override("separation", 8)
+	_leaderboard_box.add_child(_make_label("Çevrimiçi sıralama yükleniyor…", 13, UITheme.TEXT_MUTED, false, HORIZONTAL_ALIGNMENT_CENTER))
+	lb_card.add_child(_leaderboard_box)
+	vb.add_child(lb_card)
+	ArenaNetwork.fetch_leaderboard(5)
+
 	vb.add_child(_make_row_card(
 		GlossyIcons.create("trophy_gold", Vector2(36, 36)),
 		"Başarımlar & Rozetler",
@@ -517,6 +531,36 @@ func _build_yarismalar(vb: VBoxContainer) -> void:
 		GlossyIcons.create("next_chevron", Vector2(18, 18), UITheme.TEXT_MUTED),
 		func(): open_achievements.emit()
 	))
+
+
+func _on_leaderboard_loaded(entries: Array) -> void:
+	if _leaderboard_box == null or not is_instance_valid(_leaderboard_box):
+		return
+	_clear(_leaderboard_box)
+	if entries.is_empty():
+		_leaderboard_box.add_child(_make_label("Henüz sıralama verisi yok — ilk maçını oyna!", 13, UITheme.TEXT_MUTED, false, HORIZONTAL_ALIGNMENT_CENTER, true))
+		return
+	for i in range(entries.size()):
+		var it: Variant = entries[i]
+		if typeof(it) != TYPE_DICTIONARY:
+			continue
+		var d: Dictionary = it
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 10)
+		var rank_s: String = "🥇" if i == 0 else ("🥈" if i == 1 else ("🥉" if i == 2 else "#%d" % (i + 1)))
+		var rk := _make_label(rank_s, 16 if i < 3 else 13, UITheme.TEXT_DARK if i >= 3 else UITheme.STAR_GOLD, true, HORIZONTAL_ALIGNMENT_CENTER)
+		rk.custom_minimum_size = Vector2(30, 0)
+		row.add_child(rk)
+		row.add_child(UITheme.make_avatar_widget(str(d.get("avatar", "fox")), 34.0, UITheme.PRIMARY if i == 0 else UITheme.BORDER_LIGHT, 0.07))
+		var nm_vb := VBoxContainer.new()
+		nm_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nm_vb.add_theme_constant_override("separation", 0)
+		nm_vb.add_child(_make_label(str(d.get("name", "Kaşif")), 14, UITheme.TEXT_DARK, true))
+		nm_vb.add_child(_make_label("%dG · %dB · %dM" % [int(d.get("wins", 0)), int(d.get("draws", 0)), int(d.get("losses", 0))], 11, UITheme.TEXT_MUTED, false))
+		row.add_child(nm_vb)
+		row.add_child(UITheme.make_pill("🏆 %d" % int(d.get("trophies", 0)), UITheme.PILL_GOLD_BG, UITheme.PILL_GOLD_FG, _font_bold, 12))
+		_leaderboard_box.add_child(row)
 
 
 # ==================== TAB 4: BİLİŞSEL TESTLER & OYUNLAR (Image 6) ====================
@@ -823,15 +867,16 @@ func _build_profil(vb: VBoxContainer) -> void:
 			var nl := _make_label("%s %s" % [meta["icon"], meta["name"]], 13, UITheme.TEXT_DARK, true)
 			nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			thb.add_child(nl)
-			thb.add_child(_make_label("%%%d (%d)" % [acc, tot] if acc >= 0 else "Yeni", 12, UITheme.SUCCESS_GREEN if acc >= 80 else (Color("#D97706") if acc >= 55 else UITheme.TEXT_MUTED), true))
+			var val_col: Color = UITheme.SUCCESS_GREEN if acc >= 80 else (Color("#D97706") if acc >= 55 else (UITheme.CORAL_RED if acc >= 0 else UITheme.TEXT_SOFT))
+			thb.add_child(_make_label("%%%d · %d" % [acc, tot] if acc >= 0 else "Henüz yok", 12, val_col, true))
 			var pb := ProgressBar.new()
 			pb.min_value = 0
 			pb.max_value = 100
 			pb.value = maxi(0, acc)
 			pb.show_percentage = false
-			pb.custom_minimum_size = Vector2(0, 10)
-			pb.add_theme_stylebox_override("background", UITheme.flat_pill(Color("#EEEDF6")))
-			var fcol: Color = UITheme.SUCCESS_GREEN if acc >= 80 else (Color("#FFA928") if acc >= 55 else UITheme.PRIMARY)
+			pb.custom_minimum_size = Vector2(0, 8)
+			pb.add_theme_stylebox_override("background", UITheme.flat_pill(Color("#EFEEF6")))
+			var fcol: Color = UITheme.SUCCESS_GREEN if acc >= 80 else (Color("#FFA928") if acc >= 55 else UITheme.CORAL_RED)
 			pb.add_theme_stylebox_override("fill", UITheme.flat_pill(fcol if acc >= 0 else Color("#DAD8EA")))
 			row_v.add_child(thb)
 			row_v.add_child(pb)

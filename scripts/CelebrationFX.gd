@@ -204,7 +204,7 @@ func _input(event: InputEvent) -> void:
 				spawn_burst(b_pos, 16, burst_cols)
 				_float_texts.append({
 					"pos": b_pos,
-					"text": "+1 🪙",
+					"text": "+1 💰",
 					"life": 0.70,
 					"max_life": 0.70,
 					"color": Color("#FFD43B")
@@ -331,7 +331,7 @@ func _draw() -> void:
 			draw_rect(Rect2(-sz * 0.55, -sz * 0.28, sz * 1.1, sz * 0.56), col, true)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# 3) Floating "+1 🪙" pop texts
+	# 3) Floating "+1 💰" pop texts
 	if _font_bold != null:
 		for ft in _float_texts:
 			var pos: Vector2 = ft["pos"]

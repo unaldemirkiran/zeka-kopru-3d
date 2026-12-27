@@ -115,7 +115,7 @@ func open_wizard(allow_cancel: bool = false, as_new_profile: bool = false, edit_
 			_top_action_btn.add_theme_stylebox_override("normal", _style_box(Color(1, 1, 1, 0.95), 99, Color("#087F5B"), 3))
 			_top_action_btn.add_theme_color_override("font_color", Color("#087F5B"))
 
-	_next_btn.text = "✓ TERCİHLERİMİ KAYDET" if _edit_current else "🚀 MACERAYA BAŞLA! (+50 🪙)"
+	_next_btn.text = "✓ TERCİHLERİMİ KAYDET" if _edit_current else "🚀 MACERAYA BAŞLA! (+50 💰)"
 	_refresh_selections()
 	visible = true
 	if _main_card != null:
@@ -383,7 +383,7 @@ func _build_shell(safe_top: int, safe_bottom: int) -> void:
 	right_vb.add_child(sub_grid)
 
 	# Single primary CTA inside bottom of card
-	_next_btn = _make_btn("🚀 MACERAYA BAŞLA! (+50 🪙)", UITheme.PRIMARY, UITheme.PRIMARY_DARK, Color.WHITE, 17, 999, 54)
+	_next_btn = _make_btn("🚀 MACERAYA BAŞLA! (+50 💰)", UITheme.PRIMARY, UITheme.PRIMARY_DARK, Color.WHITE, 17, 999, 54)
 	_next_btn.pressed.connect(_on_finish_pressed)
 	card_vb.add_child(_next_btn)
 

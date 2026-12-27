@@ -41,6 +41,7 @@ var profiles: Array[Dictionary] = []
 var active_profile_id: String = "p1"
 var onboarding_completed: bool = false
 var _save_dirty: bool = false
+var _profiles_need_save: bool = false
 
 # Core Progress State
 var stars_by_level: Dictionary = {}
@@ -92,6 +93,7 @@ var daily_logic_completed_date: String = ""
 var last_streak_date: String = ""
 var daily_streak: int = 0
 var streak_freezes: int = 0
+var mistake_shields: int = 0
 var last_streak_saved_by_freeze: bool = false
 
 # Shop & Cosmetics
@@ -136,6 +138,29 @@ func _legacy_save_has_progress() -> bool:
 	return has_stars or has_score or has_coins
 
 
+func _generate_uuid_v4() -> String:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var b: PackedByteArray = []
+	b.resize(16)
+	for i in range(16):
+		b[i] = rng.randi_range(0, 255)
+	b[6] = (b[6] & 0x0F) | 0x40
+	b[8] = (b[8] & 0x3F) | 0x80
+	var h: String = b.hex_encode()
+	return "%s-%s-%s-%s-%s" % [h.substr(0, 8), h.substr(8, 4), h.substr(12, 4), h.substr(16, 4), h.substr(20, 12)]
+
+
+func _generate_secret_hex() -> String:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var b: PackedByteArray = []
+	b.resize(16)
+	for i in range(16):
+		b[i] = rng.randi_range(0, 255)
+	return b.hex_encode()
+
+
 func _normalize_profile_dict(item: Dictionary) -> Dictionary:
 	var hobbies_arr: Array[String] = []
 	var raw_h: Variant = item.get("hobbies", [])
@@ -158,6 +183,14 @@ func _normalize_profile_dict(item: Dictionary) -> Dictionary:
 			var os: String = str(o)
 			if os != "" and not ord_arr.has(os):
 				ord_arr.append(os)
+	var net_id: String = str(item.get("net_id", "")).strip_edges()
+	var net_secret: String = str(item.get("net_secret", "")).strip_edges()
+	if net_id.length() < 32 or net_id.find("-") == -1:
+		net_id = _generate_uuid_v4()
+		_profiles_need_save = true
+	if net_secret.length() < 16:
+		net_secret = _generate_secret_hex()
+		_profiles_need_save = true
 	return {
 		"id": str(item.get("id", "p1")),
 		"name": str(item.get("name", "Kaşif")),
@@ -168,7 +201,9 @@ func _normalize_profile_dict(item: Dictionary) -> Dictionary:
 		"talents": talents_arr,
 		"preferred_subject": str(item.get("preferred_subject", "")),
 		"ordered_subjects": ord_arr,
-		"persona_title": str(item.get("persona_title", ""))
+		"persona_title": str(item.get("persona_title", "")),
+		"net_id": net_id,
+		"net_secret": net_secret
 	}
 
 
@@ -205,6 +240,10 @@ func _load_profiles_meta() -> void:
 			break
 	if not found_active:
 		active_profile_id = str(profiles[0]["id"])
+		_profiles_need_save = true
+	if _profiles_need_save:
+		_profiles_need_save = false
+		_save_profiles_meta()
 
 
 func _save_profiles_meta() -> void:
@@ -487,6 +526,7 @@ func _reset_in_memory_state() -> void:
 	last_streak_date = ""
 	daily_streak = 0
 	streak_freezes = 0
+	mistake_shields = 0
 	last_streak_saved_by_freeze = false
 	owned_accessories = ["none"]
 	owned_bridges = ["wood"]
@@ -576,6 +616,7 @@ func load_data() -> void:
 	last_streak_date = str(parsed.get("last_streak_date", ""))
 	daily_streak = int(parsed.get("daily_streak", 0))
 	streak_freezes = int(parsed.get("streak_freezes", 0))
+	mistake_shields = int(parsed.get("mistake_shields", 0))
 
 	owned_accessories = _parse_str_array(parsed.get("owned_accessories", ["none"]), "none")
 	owned_bridges = _parse_str_array(parsed.get("owned_bridges", ["wood"]), "wood")
@@ -684,6 +725,7 @@ func save_data() -> void:
 		"last_streak_date": last_streak_date,
 		"daily_streak": daily_streak,
 		"streak_freezes": streak_freezes,
+		"mistake_shields": mistake_shields,
 		"owned_accessories": owned_accessories,
 		"owned_bridges": owned_bridges,
 		"owned_trails": owned_trails,
@@ -814,6 +856,11 @@ func buy_item(cat: String, item_id: String, price: int) -> bool:
 			streak_freezes += 1
 			save_data()
 			return true
+		elif item_id == "mistake_shield":
+			coins -= price
+			mistake_shields += 1
+			save_data()
+			return true
 		return false
 	if is_item_owned(cat, item_id):
 		return false
@@ -848,7 +895,28 @@ func get_purchased_items_count() -> int:
 	var cnt: int = maxi(0, owned_accessories.size() - 1) + maxi(0, owned_bridges.size() - 1) + maxi(0, owned_trails.size() - 1)
 	if streak_freezes > 0:
 		cnt += 1
+	if mistake_shields > 0:
+		cnt += 1
 	return cnt
+
+
+func consume_mistake_shield() -> bool:
+	if mistake_shields > 0:
+		mistake_shields -= 1
+		save_data_deferred()
+		return true
+	return false
+
+
+func apply_wrong_penalty(coin_loss: int, xp_loss: int, trophy_loss: int) -> Dictionary:
+	var c_lost: int = mini(coins, maxi(0, coin_loss))
+	var x_lost: int = mini(total_score, maxi(0, xp_loss))
+	var t_lost: int = mini(trophies, maxi(0, trophy_loss))
+	coins -= c_lost
+	total_score -= x_lost
+	trophies -= t_lost
+	save_data_deferred()
+	return {"coins": c_lost, "xp": x_lost, "trophies": t_lost}
 
 
 # ==================== ACHIEVEMENTS ====================
@@ -1219,3 +1287,33 @@ func get_avatar_art_for_char(char_id: String) -> String:
 		"robot": return "avatar_robot.svg"
 		"dragon": return "avatar_dragon.svg"
 		_: return "avatar_fox.svg"
+
+
+func get_network_identity() -> Dictionary:
+	var prof: Dictionary = get_active_profile()
+	var net_id: String = str(prof.get("net_id", ""))
+	var net_secret: String = str(prof.get("net_secret", ""))
+	if net_id.length() < 32 or net_secret.length() < 16:
+		net_id = _generate_uuid_v4()
+		net_secret = _generate_secret_hex()
+		for i in range(profiles.size()):
+			if str(profiles[i].get("id", "")) == active_profile_id:
+				profiles[i]["net_id"] = net_id
+				profiles[i]["net_secret"] = net_secret
+				break
+		_save_profiles_meta()
+	var tier_clean: String = str(prof.get("tier", selected_tier))
+	if not (tier_clean in ["okul_oncesi", "ilkokul", "ortaokul", "lise"]):
+		tier_clean = "ilkokul"
+	var avatar_clean: String = selected_char if selected_char in ["fox", "panda", "bunny", "owl", "penguin", "cat", "robot", "dragon"] else "fox"
+	return {
+		"player_id": net_id,
+		"secret": net_secret,
+		"name": str(prof.get("name", "Kaşif")).strip_edges().substr(0, 20),
+		"avatar": avatar_clean,
+		"tier": tier_clean,
+		"trophies": trophies,
+		"wins": arena_wins,
+		"draws": arena_draws,
+		"losses": arena_losses
+	}

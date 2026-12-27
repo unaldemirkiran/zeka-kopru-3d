@@ -24,7 +24,7 @@ const WORLD_META: Array[Dictionary] = [
 	{"id": "p_karsilastir", "theme_idx": 2, "name": "Az–Çok & Büyük–Küçük", "subtitle": "Karşılaştırma Oyunları", "badge": "Karşılaştır", "icon": "⚖️",
 		"levels": [
 			{"id": 211, "title": "Daha Çok", "icon": "🍎", "kinds": ["compare_more", "compare_more", "compare_more"]},
-			{"id": 212, "title": "Daha Az", "icon": "🫐", "kinds": ["compare_less", "compare_more", "compare_less"]},
+			{"id": 212, "title": "Daha Az", "icon": "🍇", "kinds": ["compare_less", "compare_more", "compare_less"]},
 			{"id": 213, "title": "Büyük / Küçük", "icon": "🐘", "kinds": ["compare_size", "compare_size", "compare_size"]},
 			{"id": 214, "title": "Hızlı / Sıcak", "icon": "🚀", "kinds": ["compare_attr", "compare_attr", "compare_size"]},
 			{"id": 215, "title": "Kumsal Ustası", "icon": "🏆", "boss": true, "kinds": ["compare_more", "compare_less", "compare_size", "compare_attr"]}
@@ -50,13 +50,13 @@ const COLOR_ITEMS: Array[Dictionary] = [
 		{"icon": "🐸", "label": "Kurbağa"}, {"icon": "🍀", "label": "Yonca"}, {"icon": "🥦", "label": "Brokoli"}, {"icon": "🐢", "label": "Kaplumbağa"}
 	]},
 	{"color_name": "MAVİ", "dot": "🔵", "hex": "#4DABF7", "examples": [
-		{"icon": "🐳", "label": "Balina"}, {"icon": "💧", "label": "Damla"}, {"icon": "🦋", "label": "Kelebek"}, {"icon": "🫐", "label": "Yaban M."}
+		{"icon": "🐳", "label": "Balina"}, {"icon": "💧", "label": "Damla"}, {"icon": "🦋", "label": "Kelebek"}, {"icon": "🧢", "label": "Şapka"}
 	]},
 	{"color_name": "TURUNCU", "dot": "🟠", "hex": "#FF922B", "examples": [
 		{"icon": "🍊", "label": "Portakal"}, {"icon": "🥕", "label": "Havuç"}, {"icon": "🎃", "label": "Balkabağı"}, {"icon": "🦊", "label": "Tilki"}
 	]},
 	{"color_name": "MOR", "dot": "🟣", "hex": "#B197FC", "examples": [
-		{"icon": "🍇", "label": "Üzüm"}, {"icon": "🍆", "label": "Patlıcan"}, {"icon": "☂️", "label": "Şemsiye"}, {"icon": "🪻", "label": "Sümbül"}
+		{"icon": "🍇", "label": "Üzüm"}, {"icon": "🍆", "label": "Patlıcan"}, {"icon": "☂️", "label": "Şemsiye"}, {"icon": "🔮", "label": "Küre"}
 	]}
 ]
 
@@ -106,7 +106,7 @@ const RELATION_DAILY: Array[Dictionary] = [
 	{"left": "🌧️", "right": "☂️", "l_name": "Yağmur", "r_name": "Şemsiye", "q": "Yağmurda ne açarız?"},
 	{"left": "☀️", "right": "🕶️", "l_name": "Güneş", "r_name": "Gözlük", "q": "Güneşli günde ne takarız?"},
 	{"left": "❄️", "right": "🧣", "l_name": "Kar", "r_name": "Atkı", "q": "Soğukta boynumuza ne takarız?"},
-	{"left": "🪥", "right": "🦷", "l_name": "Fırça", "r_name": "Diş", "q": "Fırçayla neyi temizleriz?"},
+	{"left": "🧼", "right": "👐", "l_name": "Sabun", "r_name": "El", "q": "Sabunla neyi yıkarız?"},
 	{"left": "🔑", "right": "🔒", "l_name": "Anahtar", "r_name": "Kilit", "q": "Anahtar neyi açar?"},
 	{"left": "✏️", "right": "📓", "l_name": "Kalem", "r_name": "Defter", "q": "Kalemle nereye yazarız?"},
 	{"left": "🐔", "right": "🥚", "l_name": "Tavuk", "r_name": "Yumurta", "q": "Tavuk bize ne verir?"},
@@ -139,7 +139,7 @@ const COMPARE_SIZE_PAIRS: Array[Dictionary] = [
 const COMPARE_ATTR_PAIRS: Array[Dictionary] = [
 	{"q": "Hangisi DAHA HIZLI?", "hint": "Hızlı koşan ya da uçanı seç!", "a": {"icon": "🚀", "label": "Roket"}, "b": {"icon": "🐢", "label": "Kaplumbağa"}, "ans": 0},
 	{"q": "Hangisi DAHA YAVAŞ?", "hint": "Yavaş yürüyeni seç!", "a": {"icon": "🐆", "label": "Çita"}, "b": {"icon": "🐌", "label": "Salyangoz"}, "ans": 1},
-	{"q": "Hangisi DAHA AĞIR?", "hint": "Taşıması zor olanı seç!", "a": {"icon": "🚚", "label": "Kamyon"}, "b": {"icon": "🪶", "label": "Tüy"}, "ans": 0},
+	{"q": "Hangisi DAHA AĞIR?", "hint": "Taşıması zor olanı seç!", "a": {"icon": "🚚", "label": "Kamyon"}, "b": {"icon": "🍃", "label": "Yaprak"}, "ans": 0},
 	{"q": "Hangisi DAHA HAFİF?", "hint": "Rüzgarda uçabilen hafif şeyi seç!", "a": {"icon": "🐘", "label": "Fil"}, "b": {"icon": "🎈", "label": "Balon"}, "ans": 1},
 	{"q": "Hangisi DAHA SICAK?", "hint": "Isıtan şeyi seç!", "a": {"icon": "☀️", "label": "Güneş"}, "b": {"icon": "☃️", "label": "Kardan Adam"}, "ans": 0},
 	{"q": "Hangisi DAHA SOĞUK?", "hint": "Buz gibi olanı seç!", "a": {"icon": "🔥", "label": "Ateş"}, "b": {"icon": "🍦", "label": "Dondurma"}, "ans": 1},

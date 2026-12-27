@@ -1,7 +1,7 @@
 class_name ExtraModals
 extends Control
 
-## ZekaKöprü 3D — Modüler Ek Modallar: Altın Mağazası, Başarımlar & Rozetler, Çoklu Profil & Beceri Analizi
+## ZekaKöprü 3D — Modern UITheme Tabanlı Modallar: Mağaza, Başarımlar, Rapor, Profiller & Kelimeler
 
 signal cosmetics_changed
 signal profile_changed
@@ -11,42 +11,36 @@ signal new_profile_wizard_requested
 signal edit_preferences_requested
 
 var _font_bold: Font
+var _font_reg: Font
+var _safe_top: int = 36
+var _safe_bottom: int = 36
+
 var _modal_shop: Control
 var _shop_coins_lbl: Label
-var _shop_tab_btns: Dictionary = {}
+var _shop_tabs_host: VBoxContainer
 var _shop_grid: GridContainer
 var _active_shop_cat: String = "accessory"
 
 var _modal_ach: Control
-var _ach_summary_lbl: Label
+var _ach_sub_lbl: Label
 var _ach_vbox: VBoxContainer
 
 var _modal_profile: Control
 var _prof_tab: String = "skills" # "skills" | "profiles" | "words"
-var _prof_tab_btns: Dictionary = {}
+var _prof_tabs_host: VBoxContainer
 var _prof_content_vbox: VBoxContainer
-var _new_prof_name_edit: LineEdit
-var _new_prof_draft_name: String = ""
-var _new_prof_avatar_idx: int = 1
-var _new_prof_tier: String = "ilkokul"
 
 
-func setup(font_bold: Font) -> void:
+func setup(font_bold: Font, font_reg: Font = null, safe_top: int = 36, safe_bottom: int = 36) -> void:
 	_font_bold = font_bold
+	_font_reg = font_reg if font_reg != null else font_bold
+	_safe_top = safe_top
+	_safe_bottom = safe_bottom
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_shop_modal()
 	_build_ach_modal()
 	_build_profile_modal()
-
-
-func _make_scroll_children_pass(node: Node) -> void:
-	for ch in node.get_children():
-		if ch is Control:
-			var ctrl := ch as Control
-			if ctrl.mouse_filter == Control.MOUSE_FILTER_STOP:
-				ctrl.mouse_filter = Control.MOUSE_FILTER_PASS
-		_make_scroll_children_pass(ch)
 
 
 func is_any_open() -> bool:
@@ -64,56 +58,14 @@ func close_all() -> void:
 		_modal_profile.visible = false
 
 
-# ==================== SHARED STYLING ====================
-func _style_box(bg: Color, radius: int = 16, border_col: Color = Color(0, 0, 0, 0), b_bottom: int = 0, b_all: int = 0, shadow_a: float = 0.0) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.set_corner_radius_all(radius)
-	if b_all > 0:
-		sb.set_border_width_all(b_all)
-		sb.border_color = border_col
-	if b_bottom > 0:
-		sb.border_width_bottom = b_bottom
-		sb.border_color = border_col
-	if shadow_a > 0.0:
-		sb.shadow_color = Color(0, 0, 0, shadow_a)
-		sb.shadow_size = 8
-		sb.shadow_offset = Vector2(0, 3)
-	sb.content_margin_left = 10
-	sb.content_margin_right = 10
-	sb.content_margin_top = 6
-	sb.content_margin_bottom = 6
-	return sb
-
-
-func _make_btn(text: String, bg: Color, bottom: Color, text_col: Color, font_size: int = 14, radius: int = 14, min_h: int = 44) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(0, min_h)
-	b.focus_mode = Control.FOCUS_NONE
-	if _font_bold != null:
-		b.add_theme_font_override("font", _font_bold)
-	b.add_theme_font_size_override("font_size", font_size)
-	b.add_theme_color_override("font_color", text_col)
-	b.add_theme_color_override("font_hover_color", text_col)
-	b.add_theme_color_override("font_pressed_color", text_col)
-	b.add_theme_color_override("font_focus_color", text_col)
-	b.add_theme_color_override("font_disabled_color", Color("#64748B"))
-	b.add_theme_stylebox_override("normal", _style_box(bg, radius, bottom, 4))
-	b.add_theme_stylebox_override("hover", _style_box(bg.lightened(0.05), radius, bottom, 4))
-	b.add_theme_stylebox_override("pressed", _style_box(bg.darkened(0.08), radius, bottom, 1))
-	b.add_theme_stylebox_override("disabled", _style_box(Color("#E2E8F0"), radius, Color("#CBD5E1"), 3))
-	CelebrationFX.attach_button_juice(b)
-	return b
-
-
+# ==================== SHARED MODERN HELPERS ====================
 func _make_overlay() -> Control:
 	var ov := Control.new()
 	ov.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ov.visible = false
 	var dim := ColorRect.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.06, 0.09, 0.16, 0.60)
+	dim.color = Color(0.10, 0.09, 0.20, 0.56)
 	ov.add_child(dim)
 	add_child(ov)
 	return ov
@@ -126,81 +78,216 @@ func _pop_open(ov: Control) -> void:
 	tw.tween_property(ov, "modulate:a", 1.0, 0.16)
 
 
-# ==================== 1. ALTIN MAĞAZASI (SHOP) ====================
-func _build_shop_modal() -> void:
-	_modal_shop = _make_overlay()
+func _make_lbl(
+	text: String,
+	sz: int,
+	col: Color,
+	bold: bool = false,
+	align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT,
+	wrap: bool = false
+) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = align
+	if wrap:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var f: Font = _font_bold if bold else _font_reg
+	if f != null:
+		l.add_theme_font_override("font", f)
+	l.add_theme_font_size_override("font_size", sz)
+	l.add_theme_color_override("font_color", col)
+	return l
+
+
+func _make_soft_pill_btn(
+	text: String,
+	bg: Color,
+	fg: Color,
+	font_size: int = 13,
+	min_h: int = 36,
+	min_w: int = 0
+) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(min_w, min_h)
+	b.focus_mode = Control.FOCUS_NONE
+	if _font_bold != null:
+		b.add_theme_font_override("font", _font_bold)
+	b.add_theme_font_size_override("font_size", font_size)
+	b.add_theme_color_override("font_color", fg)
+	b.add_theme_color_override("font_hover_color", fg)
+	b.add_theme_color_override("font_pressed_color", fg)
+	b.add_theme_color_override("font_focus_color", fg)
+	b.add_theme_color_override("font_disabled_color", UITheme.TEXT_SOFT)
+
+	var n_sb := UITheme.flat_pill(bg, Color.TRANSPARENT, 0, 14, 6)
+	var h_sb := UITheme.flat_pill(bg.darkened(0.04), Color.TRANSPARENT, 0, 14, 6)
+	var p_sb := UITheme.flat_pill(bg.darkened(0.10), Color.TRANSPARENT, 0, 14, 6)
+	var d_sb := UITheme.flat_pill(Color("#EFEEF6"), Color.TRANSPARENT, 0, 14, 6)
+	b.add_theme_stylebox_override("normal", n_sb)
+	b.add_theme_stylebox_override("hover", h_sb)
+	b.add_theme_stylebox_override("pressed", p_sb)
+	b.add_theme_stylebox_override("disabled", d_sb)
+	CelebrationFX.attach_button_juice(b)
+	return b
+
+
+func _make_divider() -> HSeparator:
+	var sep := HSeparator.new()
+	var ls := StyleBoxLine.new()
+	ls.color = Color("#EFEEF6")
+	ls.thickness = 1
+	ls.grow_begin = 0
+	ls.grow_end = 0
+	sep.add_theme_stylebox_override("separator", ls)
+	sep.add_theme_constant_override("separation", 1)
+	return sep
+
+
+func _make_toggle_row(label_text: String, desc_text: String, is_on: bool, on_toggle: Callable) -> HBoxContainer:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+
+	var tvb := VBoxContainer.new()
+	tvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tvb.add_theme_constant_override("separation", 1)
+	tvb.add_child(_make_lbl(label_text, 14, UITheme.TEXT_DARK, true))
+	if desc_text != "":
+		tvb.add_child(_make_lbl(desc_text, 11, UITheme.TEXT_MUTED, false, HORIZONTAL_ALIGNMENT_LEFT, true))
+	hb.add_child(tvb)
+
+	var sw_bg: Color = UITheme.PILL_MINT_BG if is_on else Color("#EFEEF6")
+	var sw_fg: Color = UITheme.PILL_MINT_FG if is_on else UITheme.TEXT_MUTED
+	var sw_btn := _make_soft_pill_btn("Açık" if is_on else "Kapalı", sw_bg, sw_fg, 12, 34, 72)
+	sw_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sw_btn.pressed.connect(func():
+		on_toggle.call()
+	)
+	hb.add_child(sw_btn)
+	return hb
+
+
+func _make_icon_well(text_emoji: String, bg: Color, sz: float = 42.0, font_sz: int = 20) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.custom_minimum_size = Vector2(sz, sz)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(999)
+	sb.content_margin_left = 0
+	sb.content_margin_right = 0
+	sb.content_margin_top = 0
+	sb.content_margin_bottom = 0
+	p.add_theme_stylebox_override("panel", sb)
+	var cc := CenterContainer.new()
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var lbl := Label.new()
+	lbl.text = text_emoji
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", font_sz)
+	cc.add_child(lbl)
+	p.add_child(cc)
+	return p
+
+
+func _make_sheet_modal(title_text: String, subtitle_text: String, right_extra: Control = null) -> Dictionary:
+	var ov := _make_overlay()
 	var mg := MarginContainer.new()
 	mg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	mg.add_theme_constant_override("margin_left", 16)
-	mg.add_theme_constant_override("margin_right", 16)
-	mg.add_theme_constant_override("margin_top", 44)
-	mg.add_theme_constant_override("margin_bottom", 44)
-	_modal_shop.add_child(mg)
+	mg.add_theme_constant_override("margin_left", 14)
+	mg.add_theme_constant_override("margin_right", 14)
+	mg.add_theme_constant_override("margin_top", maxi(36, _safe_top + 14))
+	mg.add_theme_constant_override("margin_bottom", maxi(28, _safe_bottom + 14))
+	ov.add_child(mg)
 
 	var card := PanelContainer.new()
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	card.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.SURFACE_WHITE, 26, UITheme.BORDER_LIGHT, 1, 18, 16, 16))
+	card.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.BG_CANVAS, 28, UITheme.BORDER_LIGHT, 1, 20, 18, 18, UITheme.SHADOW_STRONG))
 	mg.add_child(card)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
+	vb.add_theme_constant_override("separation", 12)
 	card.add_child(vb)
 
 	var hd := HBoxContainer.new()
-	hd.add_theme_constant_override("separation", 8)
-	var title := Label.new()
-	title.text = "🛒 Altın Mağazası"
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_font_size_override("font_size", 21)
-	title.add_theme_color_override("font_color", Color("#1F2D3D"))
+	hd.add_theme_constant_override("separation", 10)
+	hd.alignment = BoxContainer.ALIGNMENT_CENTER
 
-	var coin_pill := PanelContainer.new()
-	coin_pill.add_theme_stylebox_override("panel", _style_box(Color("#FFF9DB"), 99, Color("#FFD43B"), 0, 2))
-	_shop_coins_lbl = Label.new()
-	_shop_coins_lbl.text = "🪙 0"
-	_shop_coins_lbl.add_theme_font_size_override("font_size", 14)
-	_shop_coins_lbl.add_theme_color_override("font_color", Color("#92400E"))
-	coin_pill.add_child(_shop_coins_lbl)
+	var tvb := VBoxContainer.new()
+	tvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tvb.add_theme_constant_override("separation", 1)
+	var title_lbl := _make_lbl(title_text, 20, UITheme.TEXT_DARK, true)
+	var sub_lbl := _make_lbl(subtitle_text, 12, UITheme.TEXT_MUTED, false)
+	sub_lbl.clip_text = true
+	tvb.add_child(title_lbl)
+	tvb.add_child(sub_lbl)
+	hd.add_child(tvb)
 
-	var cl := _make_btn("✕", Color("#EDF2F7"), Color("#CBD5E1"), Color("#475569"), 16, 10, 38)
-	cl.custom_minimum_size = Vector2(40, 38)
+	if right_extra != null:
+		hd.add_child(right_extra)
+
+	var cl := UITheme.make_icon_circle_btn("cross_red", 38.0, Color("#ECEBF5"), UITheme.TEXT_DARK)
+	cl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	cl.pressed.connect(func():
 		SoundFX.play_ui_click()
-		_modal_shop.visible = false
+		ov.visible = false
 	)
-	hd.add_child(title)
-	hd.add_child(coin_pill)
 	hd.add_child(cl)
 	vb.add_child(hd)
 
-	# Category tabs
-	var tabs_panel := PanelContainer.new()
-	tabs_panel.add_theme_stylebox_override("panel", _style_box(Color("#E8F1F8"), 14))
-	var thb := HBoxContainer.new()
-	thb.add_theme_constant_override("separation", 4)
-	for spec in [
-		{"id": "accessory", "lbl": "👑 Aksesuar"},
-		{"id": "bridge", "lbl": "🌉 Köprü"},
-		{"id": "trail", "lbl": "✨ İz"},
-		{"id": "booster", "lbl": "🧊 Güç"}
-	]:
-		var cid: String = str(spec["id"])
-		var tb := _make_btn(str(spec["lbl"]), Color.WHITE, Color("#CBD5E1"), Color("#1B3B6F"), 12, 10, 38)
-		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tb.pressed.connect(func():
-			SoundFX.play_ui_click()
-			_active_shop_cat = cid
-			_render_shop()
-		)
-		thb.add_child(tb)
-		_shop_tab_btns[cid] = tb
-	tabs_panel.add_child(thb)
-	vb.add_child(tabs_panel)
+	return {"overlay": ov, "vb": vb, "sub_lbl": sub_lbl}
+
+
+func _resolve_char_id_for_profile(prof: Dictionary) -> String:
+	var pid: String = str(prof.get("id", ""))
+	if pid == SaveManager.active_profile_id:
+		return SaveManager.selected_char
+	var sc: String = str(prof.get("starter_char", ""))
+	if sc != "":
+		return sc
+	var av: String = str(prof.get("avatar", ""))
+	for ch in LevelData.CHARACTERS:
+		if str(ch.get("emoji", "")) == av:
+			return str(ch.get("id", "fox"))
+	return "fox"
+
+
+func _make_scroll_box() -> Dictionary:
+	var sc := ScrollContainer.new()
+	sc.scroll_deadzone = 8
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	var content := VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override("separation", 12)
+	sc.add_child(content)
+	return {"scroll": sc, "content": content}
+
+
+# ==================== 1. MAĞAZA (SHOP) ====================
+func _build_shop_modal() -> void:
+	var coin_pill := PanelContainer.new()
+	coin_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	coin_pill.add_theme_stylebox_override("panel", UITheme.flat_pill(UITheme.PILL_GOLD_BG, Color.TRANSPARENT, 0, 12, 6))
+	_shop_coins_lbl = _make_lbl("💰 0", 13, UITheme.PILL_GOLD_FG, true)
+	coin_pill.add_child(_shop_coins_lbl)
+
+	var sheet := _make_sheet_modal("Mağaza", "Karakter aksesuarları ve güçlendirmeler", coin_pill)
+	_modal_shop = sheet["overlay"]
+	var vb: VBoxContainer = sheet["vb"]
+
+	_shop_tabs_host = VBoxContainer.new()
+	vb.add_child(_shop_tabs_host)
 
 	var sc := ScrollContainer.new()
 	sc.scroll_deadzone = 8
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	vb.add_child(sc)
 
 	_shop_grid = GridContainer.new()
@@ -217,14 +304,24 @@ func open_shop() -> void:
 
 
 func _render_shop() -> void:
-	_shop_coins_lbl.text = "🪙 %d" % SaveManager.coins
-	for cid in _shop_tab_btns.keys():
-		var tb: Button = _shop_tab_btns[cid]
-		var act: bool = (str(cid) == _active_shop_cat)
-		tb.add_theme_stylebox_override("normal", _style_box(UITheme.PRIMARY if act else Color.WHITE, 99, UITheme.PRIMARY_DARK if act else UITheme.BORDER_SOFT, 3 if act else 1))
-		tb.add_theme_color_override("font_color", Color.WHITE if act else UITheme.TEXT_MUTED)
-		tb.add_theme_color_override("font_hover_color", Color.WHITE if act else UITheme.TEXT_MUTED)
-		tb.add_theme_color_override("font_pressed_color", Color.WHITE if act else UITheme.TEXT_MUTED)
+	_shop_coins_lbl.text = "💰 %d" % SaveManager.coins
+
+	for c in _shop_tabs_host.get_children():
+		c.queue_free()
+	_shop_tabs_host.add_child(UITheme.make_segmented_bar(
+		[
+			{"id": "accessory", "label": "Aksesuar"},
+			{"id": "bridge", "label": "Köprü"},
+			{"id": "trail", "label": "İz"},
+			{"id": "booster", "label": "Güç"}
+		],
+		_active_shop_cat,
+		func(nid: String):
+			_active_shop_cat = nid
+			_render_shop(),
+		_font_bold,
+		42
+	))
 
 	for c in _shop_grid.get_children():
 		c.queue_free()
@@ -240,65 +337,53 @@ func _render_shop() -> void:
 
 		var cell := PanelContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var c_bg: Color = Color("#E6FCF5") if equipped else Color("#F8FAFC")
-		var c_br: Color = Color("#20C997") if equipped else Color("#DCE6F0")
-		cell.add_theme_stylebox_override("panel", _style_box(c_bg, 16, c_br, 3, 2))
+		var c_br: Color = UITheme.PRIMARY if equipped else UITheme.BORDER_LIGHT
+		var c_bw: int = 2 if equipped else 1
+		cell.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.SURFACE_WHITE, 20, c_br, c_bw, 8, 12, 14))
 
 		var cv := VBoxContainer.new()
-		cv.add_theme_constant_override("separation", 5)
+		cv.add_theme_constant_override("separation", 6)
 		cv.alignment = BoxContainer.ALIGNMENT_CENTER
 
-		var ico := Label.new()
-		ico.text = str(item["icon"])
-		ico.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		ico.add_theme_font_size_override("font_size", 32)
+		var well_cc := CenterContainer.new()
+		var well_bg: Color = UITheme.PILL_LAVENDER_BG if equipped else (UITheme.PILL_GOLD_BG if is_booster else Color("#F3F2FA"))
+		well_cc.add_child(_make_icon_well(str(item["icon"]), well_bg, 52.0, 26))
+		cv.add_child(well_cc)
 
-		var nm := Label.new()
-		nm.text = str(item["name"])
-		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		nm.add_theme_font_size_override("font_size", 14)
-		nm.add_theme_color_override("font_color", Color("#1F2D3D"))
+		cv.add_child(_make_lbl(str(item["name"]), 14, UITheme.TEXT_DARK, true, HORIZONTAL_ALIGNMENT_CENTER, true))
+		cv.add_child(_make_lbl(str(item["desc"]), 11, UITheme.TEXT_MUTED, false, HORIZONTAL_ALIGNMENT_CENTER, true))
 
-		var ds := Label.new()
-		ds.text = str(item["desc"])
-		ds.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		ds.add_theme_font_size_override("font_size", 11)
-		ds.add_theme_color_override("font_color", Color("#5C6F82"))
+		var spacer := Control.new()
+		spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		cv.add_child(spacer)
 
 		var act_btn: Button
 		if is_booster:
-			var extra_lbl := Label.new()
-			extra_lbl.text = "Sende: %d adet" % SaveManager.streak_freezes
-			extra_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			extra_lbl.add_theme_font_size_override("font_size", 12)
-			extra_lbl.add_theme_color_override("font_color", Color("#0B7285"))
-			cv.add_child(ico)
-			cv.add_child(nm)
-			cv.add_child(ds)
-			cv.add_child(extra_lbl)
-			act_btn = _make_btn("🪙 %d Satın Al" % price, Color("#FF9F1C") if can_afford else Color("#CBD5E1"), Color("#C85A00") if can_afford else Color("#94A3B8"), Color.WHITE, 13, 12, 38)
+			var b_cnt: int = SaveManager.mistake_shields if iid == "mistake_shield" else SaveManager.streak_freezes
+			var cnt_cc := CenterContainer.new()
+			cnt_cc.add_child(UITheme.make_pill("Sende: %d" % b_cnt, UITheme.PILL_BLUE_BG, UITheme.PILL_BLUE_FG, _font_bold, 11))
+			cv.add_child(cnt_cc)
+			act_btn = _make_soft_pill_btn("💰 %d Al" % price, UITheme.PRIMARY if can_afford else Color("#EFEEF6"), Color.WHITE if can_afford else UITheme.TEXT_SOFT, 13, 38)
 			act_btn.disabled = not can_afford
 			act_btn.pressed.connect(func(): _on_shop_action(_active_shop_cat, iid, price))
 		else:
-			cv.add_child(ico)
-			cv.add_child(nm)
-			cv.add_child(ds)
 			if equipped:
-				act_btn = _make_btn("✓ Kuşanıldı", Color("#2ECC71"), Color("#1E8449"), Color.WHITE, 13, 12, 38)
+				act_btn = _make_soft_pill_btn("✓ Kuşanıldı", UITheme.PILL_MINT_BG, UITheme.PILL_MINT_FG, 12, 38)
 				act_btn.disabled = true
+				act_btn.add_theme_color_override("font_disabled_color", UITheme.PILL_MINT_FG)
+				act_btn.add_theme_stylebox_override("disabled", UITheme.flat_pill(UITheme.PILL_MINT_BG, Color.TRANSPARENT, 0, 14, 6))
 			elif owned:
-				act_btn = _make_btn("Kuşan", Color("#228BE6"), Color("#1864AB"), Color.WHITE, 13, 12, 38)
+				act_btn = _make_soft_pill_btn("Kuşan", UITheme.PILL_LAVENDER_BG, UITheme.PRIMARY_DARK, 13, 38)
 				act_btn.pressed.connect(func(): _on_shop_action(_active_shop_cat, iid, 0))
 			else:
-				act_btn = _make_btn("🪙 %d Al" % price, Color("#FF9F1C") if can_afford else Color("#CBD5E1"), Color("#C85A00") if can_afford else Color("#94A3B8"), Color.WHITE, 13, 12, 38)
+				act_btn = _make_soft_pill_btn("💰 %d Al" % price, UITheme.PRIMARY if can_afford else Color("#EFEEF6"), Color.WHITE if can_afford else UITheme.TEXT_SOFT, 13, 38)
 				act_btn.disabled = not can_afford
 				act_btn.pressed.connect(func(): _on_shop_action(_active_shop_cat, iid, price))
 
 		cv.add_child(act_btn)
 		cell.add_child(cv)
 		_shop_grid.add_child(cell)
-	_make_scroll_children_pass(_shop_grid)
+	UITheme.make_scroll_pass(_shop_grid)
 
 
 func _on_shop_action(cat: String, item_id: String, price: int) -> void:
@@ -320,55 +405,15 @@ func _on_shop_action(cat: String, item_id: String, price: int) -> void:
 
 # ==================== 2. BAŞARIMLAR & ROZETLER ====================
 func _build_ach_modal() -> void:
-	_modal_ach = _make_overlay()
-	var mg := MarginContainer.new()
-	mg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	mg.add_theme_constant_override("margin_left", 16)
-	mg.add_theme_constant_override("margin_right", 16)
-	mg.add_theme_constant_override("margin_top", 44)
-	mg.add_theme_constant_override("margin_bottom", 44)
-	_modal_ach.add_child(mg)
+	var sheet := _make_sheet_modal("Başarımlar", "0 / 0 rozet açıldı")
+	_modal_ach = sheet["overlay"]
+	_ach_sub_lbl = sheet["sub_lbl"]
+	var vb: VBoxContainer = sheet["vb"]
 
-	var card := PanelContainer.new()
-	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	card.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.SURFACE_WHITE, 26, UITheme.BORDER_LIGHT, 1, 18, 16, 16))
-	mg.add_child(card)
-
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
-	card.add_child(vb)
-
-	var hd := HBoxContainer.new()
-	var title := Label.new()
-	title.text = "🏆 Başarımlar & Rozetler"
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", Color("#1F2D3D"))
-	var cl := _make_btn("✕", Color("#EDF2F7"), Color("#CBD5E1"), Color("#475569"), 16, 10, 38)
-	cl.custom_minimum_size = Vector2(40, 38)
-	cl.pressed.connect(func():
-		SoundFX.play_ui_click()
-		_modal_ach.visible = false
-	)
-	hd.add_child(title)
-	hd.add_child(cl)
-	vb.add_child(hd)
-
-	_ach_summary_lbl = Label.new()
-	_ach_summary_lbl.add_theme_font_size_override("font_size", 13)
-	_ach_summary_lbl.add_theme_color_override("font_color", Color("#5C6F82"))
-	vb.add_child(_ach_summary_lbl)
-
-	var sc := ScrollContainer.new()
-	sc.scroll_deadzone = 8
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	vb.add_child(sc)
-
-	_ach_vbox = VBoxContainer.new()
-	_ach_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_ach_vbox.add_theme_constant_override("separation", 8)
-	sc.add_child(_ach_vbox)
+	var sb := _make_scroll_box()
+	vb.add_child(sb["scroll"])
+	_ach_vbox = sb["content"]
+	_ach_vbox.add_theme_constant_override("separation", 10)
 
 
 func open_achievements() -> void:
@@ -376,7 +421,7 @@ func open_achievements() -> void:
 	if not newly.is_empty():
 		achievements_unlocked.emit(newly)
 	_render_achievements()
-	_make_scroll_children_pass(_ach_vbox)
+	UITheme.make_scroll_pass(_ach_vbox)
 	_pop_open(_modal_ach)
 
 
@@ -385,7 +430,7 @@ func _render_achievements() -> void:
 		c.queue_free()
 	var unlocked_cnt: int = SaveManager.unlocked_achievements.size()
 	var total_cnt: int = AchievementData.ACHIEVEMENTS.size()
-	_ach_summary_lbl.text = "Açılan Rozet: %d / %d  •  Her rozet sana ekstra altın kazandırır!" % [unlocked_cnt, total_cnt]
+	_ach_sub_lbl.text = "%d / %d rozet açıldı · Her rozet ekstra altın verir" % [unlocked_cnt, total_cnt]
 
 	for ach in AchievementData.ACHIEVEMENTS:
 		var aid: String = str(ach["id"])
@@ -394,134 +439,64 @@ func _render_achievements() -> void:
 		var prog: int = mini(goal, AchievementData.get_progress(aid))
 
 		var row_card := PanelContainer.new()
-		row_card.add_theme_stylebox_override("panel", _style_box(Color("#FFF9DB") if done else Color("#F8FAFC"), 16, Color("#FFD43B") if done else Color("#DCE6F0"), 3, 2))
-		var hb := HBoxContainer.new()
-		hb.add_theme_constant_override("separation", 10)
+		var br: Color = UITheme.STAR_GOLD if done else UITheme.BORDER_LIGHT
+		row_card.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.SURFACE_WHITE, 20, br, 2 if done else 1, 8, 14, 12))
 
-		var ico := Label.new()
-		ico.text = str(ach["icon"])
-		ico.add_theme_font_size_override("font_size", 28)
-		ico.modulate = Color.WHITE if done else Color(1, 1, 1, 0.45)
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 12)
+		hb.alignment = BoxContainer.ALIGNMENT_CENTER
+
+		var well_bg: Color = UITheme.PILL_GOLD_BG if done else Color("#F3F2FA")
+		var well := _make_icon_well(str(ach["icon"]), well_bg, 46.0, 22)
+		if not done:
+			well.modulate = Color(1, 1, 1, 0.72)
 
 		var mid := VBoxContainer.new()
 		mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		mid.add_theme_constant_override("separation", 3)
-
-		var tl := Label.new()
-		tl.text = "%s%s" % [str(ach["title"]), "  ✓" if done else ""]
-		tl.add_theme_font_size_override("font_size", 15)
-		tl.add_theme_color_override("font_color", Color("#92400E") if done else Color("#1F2D3D"))
-
-		var dl := Label.new()
-		dl.text = str(ach["desc"])
-		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		dl.add_theme_font_size_override("font_size", 12)
-		dl.add_theme_color_override("font_color", Color("#5C6F82"))
+		mid.add_theme_constant_override("separation", 4)
+		mid.add_child(_make_lbl("%s%s" % [str(ach["title"]), "  ✓" if done else ""], 14, UITheme.TEXT_DARK, true))
+		mid.add_child(_make_lbl(str(ach["desc"]), 11, UITheme.TEXT_MUTED, false, HORIZONTAL_ALIGNMENT_LEFT, true))
 
 		var pb := ProgressBar.new()
 		pb.min_value = 0
 		pb.max_value = goal
 		pb.value = goal if done else prog
 		pb.show_percentage = false
-		pb.custom_minimum_size = Vector2(0, 10)
-		pb.add_theme_stylebox_override("background", _style_box(Color("#E2E8F0"), 99))
-		pb.add_theme_stylebox_override("fill", _style_box(Color("#2ECC71") if done else Color("#339AF0"), 99))
-
-		mid.add_child(tl)
-		mid.add_child(dl)
+		pb.custom_minimum_size = Vector2(0, 8)
+		pb.add_theme_stylebox_override("background", UITheme.flat_pill(Color("#EFEEF6")))
+		pb.add_theme_stylebox_override("fill", UITheme.flat_pill(UITheme.SUCCESS_GREEN if done else UITheme.PRIMARY))
 		mid.add_child(pb)
 
 		var right_vb := VBoxContainer.new()
 		right_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		var rw := Label.new()
-		rw.text = "+%d 🪙" % int(ach["reward"])
-		rw.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		rw.add_theme_font_size_override("font_size", 13)
-		rw.add_theme_color_override("font_color", Color("#B45309") if done else Color("#64748B"))
-		var pl := Label.new()
-		pl.text = "%d/%d" % [goal if done else prog, goal]
-		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		pl.add_theme_font_size_override("font_size", 11)
-		pl.add_theme_color_override("font_color", Color("#64748B"))
-		right_vb.add_child(rw)
-		right_vb.add_child(pl)
+		right_vb.add_theme_constant_override("separation", 4)
+		right_vb.add_child(UITheme.make_pill(
+			"+%d 💰" % int(ach["reward"]),
+			UITheme.PILL_GOLD_BG if done else Color("#F3F2FA"),
+			UITheme.PILL_GOLD_FG if done else UITheme.TEXT_MUTED,
+			_font_bold, 11
+		))
+		right_vb.add_child(_make_lbl("%d/%d" % [goal if done else prog, goal], 11, UITheme.TEXT_SOFT, true, HORIZONTAL_ALIGNMENT_RIGHT))
 
-		hb.add_child(ico)
+		hb.add_child(well)
 		hb.add_child(mid)
 		hb.add_child(right_vb)
 		row_card.add_child(hb)
 		_ach_vbox.add_child(row_card)
 
 
-# ==================== 3. GELİŞMİŞ PROFİL, BECERİ ANALİZİ & ÇOKLU PROFİL ====================
+# ==================== 3. PROFİL & RAPOR (SKILLS / PROFILES / WORDS) ====================
 func _build_profile_modal() -> void:
-	_modal_profile = _make_overlay()
-	var mg := MarginContainer.new()
-	mg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	mg.add_theme_constant_override("margin_left", 16)
-	mg.add_theme_constant_override("margin_right", 16)
-	mg.add_theme_constant_override("margin_top", 44)
-	mg.add_theme_constant_override("margin_bottom", 44)
-	_modal_profile.add_child(mg)
+	var sheet := _make_sheet_modal("Profil & Rapor", "Gelişim analizi, aile profilleri ve kelimeler")
+	_modal_profile = sheet["overlay"]
+	var vb: VBoxContainer = sheet["vb"]
 
-	var card := PanelContainer.new()
-	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	card.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.SURFACE_WHITE, 26, UITheme.BORDER_LIGHT, 1, 18, 16, 16))
-	mg.add_child(card)
+	_prof_tabs_host = VBoxContainer.new()
+	vb.add_child(_prof_tabs_host)
 
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
-	card.add_child(vb)
-
-	var hd := HBoxContainer.new()
-	var title := Label.new()
-	title.text = "📊 Profil, Beceri & Defter"
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", Color("#1F2D3D"))
-	var cl := _make_btn("✕", Color("#EDF2F7"), Color("#CBD5E1"), Color("#475569"), 16, 10, 38)
-	cl.custom_minimum_size = Vector2(40, 38)
-	cl.pressed.connect(func():
-		SoundFX.play_ui_click()
-		_modal_profile.visible = false
-	)
-	hd.add_child(title)
-	hd.add_child(cl)
-	vb.add_child(hd)
-
-	# 3 sub-tabs: Beceri Analizi | Profiller (Aile) | Kelime Defterim
-	var tabs_p := PanelContainer.new()
-	tabs_p.add_theme_stylebox_override("panel", _style_box(Color("#E8F1F8"), 14))
-	var thb := HBoxContainer.new()
-	thb.add_theme_constant_override("separation", 5)
-	for sp in [
-		{"id": "skills", "lbl": "📈 Beceri & Rapor"},
-		{"id": "profiles", "lbl": "👨‍👩‍👧‍👦 Profiller"},
-		{"id": "words", "lbl": "📝 Kelimeler"}
-	]:
-		var tid: String = str(sp["id"])
-		var tb := _make_btn(str(sp["lbl"]), Color.WHITE, Color("#CBD5E1"), Color("#1B3B6F"), 12, 10, 38)
-		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tb.pressed.connect(func():
-			SoundFX.play_ui_click()
-			_prof_tab = tid
-			_render_profile_modal()
-		)
-		thb.add_child(tb)
-		_prof_tab_btns[tid] = tb
-	tabs_p.add_child(thb)
-	vb.add_child(tabs_p)
-
-	var sc := ScrollContainer.new()
-	sc.scroll_deadzone = 8
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	vb.add_child(sc)
-
-	_prof_content_vbox = VBoxContainer.new()
-	_prof_content_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_prof_content_vbox.add_theme_constant_override("separation", 10)
-	sc.add_child(_prof_content_vbox)
+	var sb := _make_scroll_box()
+	vb.add_child(sb["scroll"])
+	_prof_content_vbox = sb["content"]
 
 
 func open_profile(initial_tab: String = "skills") -> void:
@@ -531,13 +506,21 @@ func open_profile(initial_tab: String = "skills") -> void:
 
 
 func _render_profile_modal() -> void:
-	for tid in _prof_tab_btns.keys():
-		var tb: Button = _prof_tab_btns[tid]
-		var act: bool = (str(tid) == _prof_tab)
-		tb.add_theme_stylebox_override("normal", _style_box(UITheme.PRIMARY if act else Color.WHITE, 99, UITheme.PRIMARY_DARK if act else UITheme.BORDER_SOFT, 3 if act else 1))
-		tb.add_theme_color_override("font_color", Color.WHITE if act else UITheme.TEXT_MUTED)
-		tb.add_theme_color_override("font_hover_color", Color.WHITE if act else UITheme.TEXT_MUTED)
-		tb.add_theme_color_override("font_pressed_color", Color.WHITE if act else UITheme.TEXT_MUTED)
+	for c in _prof_tabs_host.get_children():
+		c.queue_free()
+	_prof_tabs_host.add_child(UITheme.make_segmented_bar(
+		[
+			{"id": "skills", "label": "Rapor"},
+			{"id": "profiles", "label": "Profiller"},
+			{"id": "words", "label": "Kelimeler"}
+		],
+		_prof_tab,
+		func(nid: String):
+			_prof_tab = nid
+			_render_profile_modal(),
+		_font_bold,
+		44
+	))
 
 	for c in _prof_content_vbox.get_children():
 		c.queue_free()
@@ -548,192 +531,177 @@ func _render_profile_modal() -> void:
 		_render_profiles_tab()
 	else:
 		_render_words_tab()
-	_make_scroll_children_pass(_prof_content_vbox)
+	UITheme.make_scroll_pass(_prof_content_vbox)
 
 
 func _render_skills_tab() -> void:
 	var act_p: Dictionary = SaveManager.get_active_profile()
 	var rank: Dictionary = SaveManager.get_brain_rank()
 
-	var rank_card := PanelContainer.new()
-	rank_card.add_theme_stylebox_override("panel", _style_box(Color("#E6FCF5"), 16, Color("#20C997"), 2, 2))
-	var rvb := VBoxContainer.new()
-	rvb.add_theme_constant_override("separation", 4)
-	var rt := Label.new()
-	rt.text = "%s %s  •  %s %s (%d XP)" % [act_p["avatar"], act_p["name"], rank["emoji"], rank["title"], int(rank["xp"])]
-	rt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	rt.add_theme_font_size_override("font_size", 16)
-	rt.add_theme_color_override("font_color", Color("#087F5B"))
+	# 1) Clean White Identity Card
+	var id_card := PanelContainer.new()
+	id_card.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.SURFACE_WHITE, 22, UITheme.BORDER_LIGHT, 1, 10, 14, 14))
+	var id_hb := HBoxContainer.new()
+	id_hb.add_theme_constant_override("separation", 12)
+	id_hb.alignment = BoxContainer.ALIGNMENT_CENTER
 
-	var rs := Label.new()
-	rs.text = "Seri: %d gün (🧊%d)  •  Kombo: x%d  •  Hız Rekoru: %d" % [
-		SaveManager.daily_streak, SaveManager.streak_freezes,
-		maxi(1, SaveManager.best_combo), SaveManager.get_best_blitz_overall()
-	]
-	rs.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rs.add_theme_font_size_override("font_size", 12)
-	rs.add_theme_color_override("font_color", Color("#1F2D3D"))
-	rvb.add_child(rt)
-	rvb.add_child(rs)
-	var persona: String = str(act_p.get("persona_title", ""))
-	if persona != "":
-		var pl_lbl := Label.new()
-		pl_lbl.text = "🎭 Profilin: %s" % persona
-		pl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		pl_lbl.add_theme_font_size_override("font_size", 12)
-		pl_lbl.add_theme_color_override("font_color", Color("#0B7285"))
-		rvb.add_child(pl_lbl)
-	var edit_pref_btn := _make_btn("✨ Hobilerimi & Tercihlerimi Düzenle", Color.WHITE, Color("#20C997"), Color("#087F5B"), 12, 12, 36)
-	edit_pref_btn.pressed.connect(func():
+	id_hb.add_child(UITheme.make_avatar_widget(SaveManager.selected_char, 56.0, UITheme.STAR_GOLD, 0.07))
+
+	var info_vb := VBoxContainer.new()
+	info_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_vb.add_theme_constant_override("separation", 3)
+	info_vb.add_child(_make_lbl(str(act_p.get("name", "Kaşif")), 17, UITheme.TEXT_DARK, true))
+	info_vb.add_child(_make_lbl("%s %s · %d XP" % [rank["emoji"], rank["title"], int(rank["xp"])], 12, UITheme.TEXT_MUTED, false))
+
+	var pills := HFlowContainer.new()
+	pills.add_theme_constant_override("h_separation", 6)
+	pills.add_theme_constant_override("v_separation", 4)
+	pills.add_child(UITheme.make_pill("%d gün seri" % SaveManager.daily_streak, UITheme.PILL_BLUE_BG, UITheme.PILL_BLUE_FG, _font_bold, 11))
+	pills.add_child(UITheme.make_pill("x%d kombo" % maxi(1, SaveManager.best_combo), UITheme.PILL_GOLD_BG, UITheme.PILL_GOLD_FG, _font_bold, 11))
+	pills.add_child(UITheme.make_pill("Hız %d" % SaveManager.get_best_blitz_overall(), UITheme.PILL_MINT_BG, UITheme.PILL_MINT_FG, _font_bold, 11))
+	info_vb.add_child(pills)
+	id_hb.add_child(info_vb)
+
+	var edit_btn := _make_soft_pill_btn("Düzenle", UITheme.PILL_LAVENDER_BG, UITheme.PRIMARY_DARK, 12, 34)
+	edit_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	edit_btn.pressed.connect(func():
 		SoundFX.play_ui_click()
 		_modal_profile.visible = false
 		edit_preferences_requested.emit()
 	)
-	rvb.add_child(edit_pref_btn)
-	rank_card.add_child(rvb)
-	_prof_content_vbox.add_child(rank_card)
+	id_hb.add_child(edit_btn)
+	id_card.add_child(id_hb)
+	_prof_content_vbox.add_child(id_card)
 
-	# Adaptive Training CTA card
+	# 2) Soft Lavender Recommended Training Card
 	var weakest: Dictionary = SaveManager.get_weakest_skill_meta()
 	var w_acc: int = SaveManager.get_skill_accuracy(str(weakest["id"]))
 	var adapt_card := PanelContainer.new()
-	adapt_card.add_theme_stylebox_override("panel", _style_box(Color("#F3F0FF"), 16, Color("#9775FA"), 3, 2))
+	adapt_card.add_theme_stylebox_override("panel", UITheme.card_box(Color("#F3F0FF"), 22, Color("#DDD6FE"), 1, 8, 16, 14))
 	var avb := VBoxContainer.new()
-	avb.add_theme_constant_override("separation", 6)
-	var at := Label.new()
-	at.text = "🎯 Kişisel Zeka Antrenmanı Önerisi"
-	at.add_theme_font_size_override("font_size", 14)
-	at.add_theme_color_override("font_color", Color("#5F3DC4"))
-	var asub := Label.new()
+	avb.add_theme_constant_override("separation", 8)
+
+	var eb_hb := HBoxContainer.new()
+	eb_hb.add_child(UITheme.make_pill("ÖNERİLEN ANTRENMAN", Color("#E4DDFF"), UITheme.PRIMARY_DARK, _font_bold, 10))
+	avb.add_child(eb_hb)
+
+	var rec_txt: String
 	if w_acc >= 0:
-		asub.text = "%s %s alanında doğruluk %%%d — 4 soruluk özel antrenmanla güçlendir! (+30 🪙)" % [weakest["icon"], weakest["name"], w_acc]
+		rec_txt = "%s %s — Doğruluk %%%d · +30 💰" % [weakest["icon"], weakest["name"], w_acc]
 	else:
-		asub.text = "%s %s ile kişisel gelişim antrenmanına başla! (+30 🪙)" % [weakest["icon"], weakest["name"]]
-	asub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	asub.add_theme_font_size_override("font_size", 12)
-	asub.add_theme_color_override("font_color", Color("#334155"))
-	var abtn := _make_btn("▶  %s ANTRENMANI BAŞLAT" % str(weakest["name"]).to_upper(), Color("#7048E8"), Color("#4B2BA8"), Color.WHITE, 14, 14, 44)
+		rec_txt = "%s %s ile 4 soruluk özel antrenmana başla · +30 💰" % [weakest["icon"], weakest["name"]]
+	avb.add_child(_make_lbl(rec_txt, 14, UITheme.TEXT_DARK, true, HORIZONTAL_ALIGNMENT_LEFT, true))
+
+	var abtn := UITheme.make_primary_cta("Antrenmana Başla", _font_bold, 46, UITheme.PRIMARY, Color.WHITE, 15)
 	abtn.pressed.connect(func():
 		SoundFX.play_ui_click()
 		_modal_profile.visible = false
 		adaptive_training_requested.emit(weakest)
 	)
-	avb.add_child(at)
-	avb.add_child(asub)
 	avb.add_child(abtn)
 	adapt_card.add_child(avb)
 	_prof_content_vbox.add_child(adapt_card)
 
-	# 4 Academy Summary Cards
+	# 3) Minimal 2x2 Pure-White Stat Grid
 	var stats_grid := GridContainer.new()
 	stats_grid.columns = 2
-	stats_grid.add_theme_constant_override("h_separation", 8)
-	stats_grid.add_theme_constant_override("v_separation", 8)
+	stats_grid.add_theme_constant_override("h_separation", 10)
+	stats_grid.add_theme_constant_override("v_separation", 10)
 	for st_item in [
-		{"t": "🧠 Mantık & 3D", "v": "%d (%d 🧊)" % [SaveManager.logic_solved_count, SaveManager.spatial_solved_count], "bg": "#E6FCF5", "fg": "#087F5B"},
-		{"t": "🔢 Matematik", "v": "%d işlem" % SaveManager.math_solved_count, "bg": "#E7F5FF", "fg": "#1864AB"},
-		{"t": "📝 Kelime", "v": "%d kelime" % SaveManager.discovered_words.size(), "bg": "#FFF4E6", "fg": "#C85A00"},
-		{"t": "🧸 Okul Öncesi", "v": "%d oyun" % SaveManager.preschool_solved_count, "bg": "#FFF0F6", "fg": "#A61E4D"}
+		{"ico": "🧠", "val": str(SaveManager.logic_solved_count), "lbl": "Mantık & 3D", "bg": UITheme.PILL_MINT_BG},
+		{"ico": "🔢", "val": str(SaveManager.math_solved_count), "lbl": "Matematik", "bg": UITheme.PILL_BLUE_BG},
+		{"ico": "📝", "val": str(SaveManager.discovered_words.size()), "lbl": "Kelime", "bg": UITheme.PILL_GOLD_BG},
+		{"ico": "🧸", "val": str(SaveManager.preschool_solved_count), "lbl": "Okul Öncesi", "bg": UITheme.PILL_CORAL_BG}
 	]:
 		var sp := PanelContainer.new()
 		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sp.add_theme_stylebox_override("panel", _style_box(Color(st_item["bg"]), 12, Color(st_item["fg"]), 0, 1))
+		sp.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.SURFACE_WHITE, 18, UITheme.BORDER_LIGHT, 1, 8, 12, 12))
+		var shb := HBoxContainer.new()
+		shb.add_theme_constant_override("separation", 10)
+		shb.alignment = BoxContainer.ALIGNMENT_CENTER
+		shb.add_child(_make_icon_well(str(st_item["ico"]), st_item["bg"], 40.0, 19))
 		var svb := VBoxContainer.new()
-		var sl1 := Label.new()
-		sl1.text = str(st_item["t"])
-		sl1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		sl1.add_theme_font_size_override("font_size", 13)
-		sl1.add_theme_color_override("font_color", Color(st_item["fg"]))
-		var sl2 := Label.new()
-		sl2.text = str(st_item["v"])
-		sl2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		sl2.add_theme_font_size_override("font_size", 14)
-		sl2.add_theme_color_override("font_color", Color("#1F2D3D"))
-		svb.add_child(sl1)
-		svb.add_child(sl2)
-		sp.add_child(svb)
+		svb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		svb.add_theme_constant_override("separation", 0)
+		svb.add_child(_make_lbl(str(st_item["val"]), 18, UITheme.TEXT_DARK, true))
+		svb.add_child(_make_lbl(str(st_item["lbl"]), 12, UITheme.TEXT_MUTED, false))
+		shb.add_child(svb)
+		sp.add_child(shb)
 		stats_grid.add_child(sp)
 	_prof_content_vbox.add_child(stats_grid)
 
-	# Visual Skill Accuracy Bars (Veli / Öğrenci Gelişim Raporu)
-	var sk_hd := Label.new()
-	sk_hd.text = "Veli / Öğrenci Beceri Analizi"
-	sk_hd.add_theme_font_size_override("font_size", 15)
-	sk_hd.add_theme_color_override("font_color", Color("#1B3B6F"))
-	_prof_content_vbox.add_child(sk_hd)
+	# 4) Grouped Pure-White Skill Analysis Card
+	_prof_content_vbox.add_child(_make_lbl("BECERİ ANALİZİ", 11, UITheme.TEXT_MUTED, true))
 
+	var sk_card := PanelContainer.new()
+	sk_card.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.SURFACE_WHITE, 22, UITheme.BORDER_LIGHT, 1, 10, 16, 16))
+	var sk_vb := VBoxContainer.new()
+	sk_vb.add_theme_constant_override("separation", 12)
 	for meta in SaveManager.SKILL_META:
 		var cid: String = str(meta["id"])
 		var acc: int = SaveManager.get_skill_accuracy(cid)
 		var tot: int = SaveManager.get_skill_total(cid)
 		var row := VBoxContainer.new()
-		row.add_theme_constant_override("separation", 3)
+		row.add_theme_constant_override("separation", 5)
+
 		var top := HBoxContainer.new()
-		var nl := Label.new()
-		nl.text = "%s %s" % [meta["icon"], meta["name"]]
+		var nl := _make_lbl("%s %s" % [meta["icon"], meta["name"]], 13, UITheme.TEXT_DARK, true)
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nl.add_theme_font_size_override("font_size", 13)
-		nl.add_theme_color_override("font_color", Color("#1F2D3D"))
-		var vl := Label.new()
-		vl.text = "%%%d (%d deneme)" % [acc, tot] if acc >= 0 else "Henüz denenmedi"
-		vl.add_theme_font_size_override("font_size", 12)
-		vl.add_theme_color_override("font_color", Color("#2B8A3E") if acc >= 80 else (Color("#D97706") if acc >= 55 else Color("#64748B")))
+		var val_txt: String = "%%%d · %d" % [acc, tot] if acc >= 0 else "Henüz yok"
+		var val_col: Color = UITheme.SUCCESS_GREEN if acc >= 80 else (Color("#D97706") if acc >= 55 else (UITheme.CORAL_RED if acc >= 0 else UITheme.TEXT_SOFT))
 		top.add_child(nl)
-		top.add_child(vl)
+		top.add_child(_make_lbl(val_txt, 12, val_col, true))
+
 		var bar := ProgressBar.new()
 		bar.min_value = 0
 		bar.max_value = 100
 		bar.value = maxi(0, acc)
 		bar.show_percentage = false
-		bar.custom_minimum_size = Vector2(0, 10)
-		var fcol: Color = Color("#2ECC71") if acc >= 80 else (Color("#FF9F1C") if acc >= 55 else Color("#FF6B6B"))
-		bar.add_theme_stylebox_override("background", _style_box(Color("#E2E8F0"), 99))
-		bar.add_theme_stylebox_override("fill", _style_box(fcol if acc >= 0 else Color("#CBD5E1"), 99))
+		bar.custom_minimum_size = Vector2(0, 8)
+		var fcol: Color = UITheme.SUCCESS_GREEN if acc >= 80 else (Color("#FFA928") if acc >= 55 else UITheme.CORAL_RED)
+		bar.add_theme_stylebox_override("background", UITheme.flat_pill(Color("#EFEEF6")))
+		bar.add_theme_stylebox_override("fill", UITheme.flat_pill(fcol if acc >= 0 else Color("#DAD8EA")))
+
 		row.add_child(top)
 		row.add_child(bar)
-		_prof_content_vbox.add_child(row)
+		sk_vb.add_child(row)
+	sk_card.add_child(sk_vb)
+	_prof_content_vbox.add_child(sk_card)
 
 
 func _render_profiles_tab() -> void:
-	var info := Label.new()
-	info.text = "Evdeki her kardeş için ayrı profil açabilirsin (en fazla 4 profil). Her profilin yıldızları, altınları ve mağaza eşyaları ayrı saklanır!"
-	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_theme_font_size_override("font_size", 12)
-	info.add_theme_color_override("font_color", Color("#5C6F82"))
-	_prof_content_vbox.add_child(info)
+	_prof_content_vbox.add_child(_make_lbl("AİLE PROFİLLERİ (%d/4)" % SaveManager.profiles.size(), 11, UITheme.TEXT_MUTED, true))
+	_prof_content_vbox.add_child(_make_lbl("Her profilin ilerlemesi, yıldızları ve mağaza eşyaları ayrı saklanır.", 12, UITheme.TEXT_MUTED, false, HORIZONTAL_ALIGNMENT_LEFT, true))
 
 	for p in SaveManager.profiles:
 		var pid: String = str(p["id"])
 		var is_act: bool = (pid == SaveManager.active_profile_id)
 		var pcard := PanelContainer.new()
-		pcard.add_theme_stylebox_override("panel", _style_box(Color("#E6FCF5") if is_act else Color("#F8FAFC"), 16, Color("#20C997") if is_act else Color("#DCE6F0"), 3, 2))
+		pcard.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.SURFACE_WHITE, 20, UITheme.PRIMARY if is_act else UITheme.BORDER_LIGHT, 2 if is_act else 1, 8, 14, 12))
+
 		var hb := HBoxContainer.new()
-		hb.add_theme_constant_override("separation", 10)
-		var av := Label.new()
-		av.text = str(p["avatar"])
-		av.add_theme_font_size_override("font_size", 28)
+		hb.add_theme_constant_override("separation", 12)
+		hb.alignment = BoxContainer.ALIGNMENT_CENTER
+
+		var char_id: String = _resolve_char_id_for_profile(p)
+		hb.add_child(UITheme.make_avatar_widget(char_id, 48.0, UITheme.PRIMARY if is_act else UITheme.STAR_GOLD, 0.07))
+
 		var nm_vb := VBoxContainer.new()
 		nm_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var nl := Label.new()
-		nl.text = str(p["name"])
-		nl.add_theme_font_size_override("font_size", 16)
-		nl.add_theme_color_override("font_color", Color("#1F2D3D"))
-		var tl := Label.new()
+		nm_vb.add_theme_constant_override("separation", 2)
+		nm_vb.add_child(_make_lbl(str(p["name"]), 16, UITheme.TEXT_DARK, true))
 		var p_persona: String = str(p.get("persona_title", ""))
-		if is_act:
-			tl.text = "Aktif Profil ✓" + ((" • " + p_persona) if p_persona != "" else "")
-		else:
-			tl.text = (p_persona if p_persona != "" else ("Seviye: %s" % str(p.get("tier", "ilkokul")).capitalize()))
-		tl.add_theme_font_size_override("font_size", 12)
-		tl.add_theme_color_override("font_color", Color("#087F5B") if is_act else Color("#64748B"))
-		nm_vb.add_child(nl)
-		nm_vb.add_child(tl)
-		hb.add_child(av)
+		var sub_txt: String = p_persona if p_persona != "" else ("Seviye: %s" % str(p.get("tier", "ilkokul")).capitalize())
+		nm_vb.add_child(_make_lbl(sub_txt, 12, UITheme.TEXT_MUTED, false))
 		hb.add_child(nm_vb)
-		if not is_act:
-			var sw := _make_btn("Geçiş Yap", Color("#228BE6"), Color("#1864AB"), Color.WHITE, 13, 12, 38)
-			sw.custom_minimum_size = Vector2(96, 38)
+
+		if is_act:
+			var act_pill := UITheme.make_pill("Aktif ✓", UITheme.PILL_MINT_BG, UITheme.PILL_MINT_FG, _font_bold, 12)
+			act_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			hb.add_child(act_pill)
+		else:
+			var sw := _make_soft_pill_btn("Geçiş Yap", UITheme.PILL_LAVENDER_BG, UITheme.PRIMARY_DARK, 12, 34, 88)
+			sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			sw.pressed.connect(func():
 				SoundFX.play_hint()
 				SaveManager.switch_profile(pid)
@@ -741,12 +709,12 @@ func _render_profiles_tab() -> void:
 				_render_profile_modal()
 			)
 			hb.add_child(sw)
+
 		pcard.add_child(hb)
 		_prof_content_vbox.add_child(pcard)
 
-	# Single clean button to add a new student profile via the fast 1-screen wizard
 	if SaveManager.profiles.size() < 4:
-		var wiz_btn := _make_btn("➕ Yeni Öğrenci Profili Ekle (%d/4)" % SaveManager.profiles.size(), Color("#2ECC71"), Color("#1E8449"), Color.WHITE, 15, 16, 48)
+		var wiz_btn := UITheme.make_primary_cta("+ Yeni Profil Ekle (%d/4)" % SaveManager.profiles.size(), _font_bold, 48, UITheme.PRIMARY, Color.WHITE, 15)
 		wiz_btn.pressed.connect(func():
 			SoundFX.play_ui_click()
 			_modal_profile.visible = false
@@ -754,61 +722,51 @@ func _render_profiles_tab() -> void:
 		)
 		_prof_content_vbox.add_child(wiz_btn)
 
-	# Preferences toggle: Titreşim (Haptics) & Fon Müziği (BGM)
+	_prof_content_vbox.add_child(_make_lbl("DENEYİM AYARLARI", 11, UITheme.TEXT_MUTED, true))
+
 	var pref_card := PanelContainer.new()
-	pref_card.add_theme_stylebox_override("panel", _style_box(Color("#F1F5F9"), 16, Color("#CBD5E1"), 2, 1))
+	pref_card.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.SURFACE_WHITE, 20, UITheme.BORDER_LIGHT, 1, 8, 16, 12))
 	var pv := VBoxContainer.new()
-	pv.add_theme_constant_override("separation", 6)
-	var pt := Label.new()
-	pt.text = "⚙️ Deneyim Ayarları"
-	pt.add_theme_font_size_override("font_size", 14)
-	pt.add_theme_color_override("font_color", Color("#1F2D3D"))
-	pv.add_child(pt)
-	var pr := HBoxContainer.new()
-	pr.add_theme_constant_override("separation", 8)
-	var bgm_b := _make_btn("🎵 Müzik: %s" % ("Açık" if SaveManager.bgm_enabled else "Kapalı"), Color("#E6FCF5") if SaveManager.bgm_enabled else Color.WHITE, Color("#20C997") if SaveManager.bgm_enabled else Color("#CBD5E1"), Color("#1F2D3D"), 12, 12, 38)
-	bgm_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bgm_b.pressed.connect(func():
+	pv.add_theme_constant_override("separation", 10)
+	pv.add_child(_make_toggle_row("Fon Müziği", "Menü ve oyun içi hafif arka plan müziği", SaveManager.bgm_enabled, func():
 		SaveManager.bgm_enabled = not SaveManager.bgm_enabled
 		SaveManager.save_data()
 		SoundFX.sync_bgm()
 		SoundFX.play_ui_click()
 		profile_changed.emit()
 		_render_profile_modal()
-	)
-	var hap_b := _make_btn("📳 Titreşim: %s" % ("Açık" if SaveManager.haptics_enabled else "Kapalı"), Color("#E7F5FF") if SaveManager.haptics_enabled else Color.WHITE, Color("#339AF0") if SaveManager.haptics_enabled else Color("#CBD5E1"), Color("#1F2D3D"), 12, 12, 38)
-	hap_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hap_b.pressed.connect(func():
+	))
+	pv.add_child(_make_divider())
+	pv.add_child(_make_toggle_row("Titreşim", "Dokunuş ve doğru cevap geri bildirimi", SaveManager.haptics_enabled, func():
 		SaveManager.haptics_enabled = not SaveManager.haptics_enabled
 		SaveManager.save_data()
 		SoundFX.play_ui_click()
 		_render_profile_modal()
-	)
-	pr.add_child(bgm_b)
-	pr.add_child(hap_b)
-	pv.add_child(pr)
+	))
 	pref_card.add_child(pv)
 	_prof_content_vbox.add_child(pref_card)
 
 
 func _render_words_tab() -> void:
 	var words: Array[String] = SaveManager.discovered_words
-	var sum := Label.new()
-	sum.text = "Keşfedilen Türkçe Kelime: %d (Sesli dinlemek için kelimeye dokun!)" % words.size()
-	sum.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sum.add_theme_font_size_override("font_size", 13)
-	sum.add_theme_color_override("font_color", Color("#5C6F82"))
-	_prof_content_vbox.add_child(sum)
-
 	if words.is_empty():
-		var emp := Label.new()
-		emp.text = "Henüz kelime keşfetmedin. Türkçe Kelime akademisinde ilk köprünü kur!"
-		emp.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		emp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		emp.add_theme_font_size_override("font_size", 14)
-		emp.add_theme_color_override("font_color", Color("#64748B"))
-		_prof_content_vbox.add_child(emp)
+		var emp_card := PanelContainer.new()
+		emp_card.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.SURFACE_WHITE, 24, UITheme.BORDER_LIGHT, 1, 10, 24, 30))
+		var evb := VBoxContainer.new()
+		evb.alignment = BoxContainer.ALIGNMENT_CENTER
+		evb.add_theme_constant_override("separation", 12)
+		var well_cc := CenterContainer.new()
+		well_cc.add_child(_make_icon_well("📝", UITheme.PILL_LAVENDER_BG, 68.0, 32))
+		evb.add_child(well_cc)
+		evb.add_child(_make_lbl("Kelime Defterin Henüz Boş", 17, UITheme.TEXT_DARK, true, HORIZONTAL_ALIGNMENT_CENTER, true))
+		evb.add_child(_make_lbl("Kelime Akademisi'nde köprü kurdukça keşfettiğin kelimeler burada toplanır. Dokunarak telaffuzlarını dinleyebilirsin.", 13, UITheme.TEXT_MUTED, false, HORIZONTAL_ALIGNMENT_CENTER, true))
+		emp_card.add_child(evb)
+		_prof_content_vbox.add_child(emp_card)
 		return
+
+	var sum_hb := HBoxContainer.new()
+	sum_hb.add_child(UITheme.make_pill("%d kelime keşfedildi · Dinlemek için dokun" % words.size(), UITheme.PILL_LAVENDER_BG, UITheme.PRIMARY_DARK, _font_bold, 12))
+	_prof_content_vbox.add_child(sum_hb)
 
 	for ln in range(2, 10):
 		var grp: Array[String] = []
@@ -818,19 +776,27 @@ func _render_words_tab() -> void:
 		if grp.is_empty():
 			continue
 		grp.sort()
-		var gt := Label.new()
-		gt.text = "%d Harfli Kelimeler (%d)" % [ln, grp.size()]
-		gt.add_theme_font_size_override("font_size", 15)
-		gt.add_theme_color_override("font_color", Color("#1B3B6F"))
-		_prof_content_vbox.add_child(gt)
+		var gcard := PanelContainer.new()
+		gcard.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.SURFACE_WHITE, 20, UITheme.BORDER_LIGHT, 1, 8, 14, 14))
+		var gvb := VBoxContainer.new()
+		gvb.add_theme_constant_override("separation", 10)
+		var ghd := HBoxContainer.new()
+		var glbl := _make_lbl("%d Harfli Kelimeler" % ln, 14, UITheme.TEXT_DARK, true)
+		glbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ghd.add_child(glbl)
+		ghd.add_child(UITheme.make_pill(str(grp.size()), UITheme.PILL_GOLD_BG, UITheme.PILL_GOLD_FG, _font_bold, 11))
+		gvb.add_child(ghd)
+
 		var flow := HFlowContainer.new()
 		flow.add_theme_constant_override("h_separation", 8)
 		flow.add_theme_constant_override("v_separation", 8)
 		for w in grp:
-			var chip := _make_btn(w, Color("#F7BE60"), Color("#B06A1E"), Color.WHITE, 14, 99, 34)
+			var chip := _make_soft_pill_btn(w, UITheme.PILL_LAVENDER_BG, UITheme.PRIMARY_DARK, 13, 36)
 			chip.pressed.connect(func():
 				SoundFX.play_ui_click()
 				SoundFX.speak_tr(WordDB.to_tr_lower(w))
 			)
 			flow.add_child(chip)
-		_prof_content_vbox.add_child(flow)
+		gvb.add_child(flow)
+		gcard.add_child(gvb)
+		_prof_content_vbox.add_child(gcard)

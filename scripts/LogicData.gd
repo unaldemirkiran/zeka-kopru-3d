@@ -196,7 +196,7 @@ const ANALOGY_MID: Array[Dictionary] = [
 	{"l1": "Yazar", "r1": "Kitap", "l2": "Ressam", "ans": "Tablo", "wrong": ["Nota", "Heykel", "Sahne"], "icon": "🎨"},
 	{"l1": "Termometre", "r1": "Sıcaklık", "l2": "Cetvel", "ans": "Uzunluk", "wrong": ["Ağırlık", "Hız", "Zaman"], "icon": "📏"},
 	{"l1": "Başkent", "r1": "Ankara", "l2": "Kıta", "ans": "Asya", "wrong": ["İzmir", "Van", "Marmara"], "icon": "🌍"},
-	{"l1": "Kalp", "r1": "Kan", "l2": "Akciğer", "ans": "Oksijen", "wrong": ["Kemik", "Su", "Işık"], "icon": "🫁"},
+	{"l1": "Kalp", "r1": "Kan", "l2": "Akciğer", "ans": "Oksijen", "wrong": ["Kemik", "Su", "Işık"], "icon": "💨"},
 	{"l1": "Hücre", "r1": "Doku", "l2": "Harf", "ans": "Kelime", "wrong": ["Nokta", "Kalem", "Kağıt"], "icon": "📝"},
 	{"l1": "Kaptan", "r1": "Gemi", "l2": "Pilot", "ans": "Uçak", "wrong": ["Tren", "Bisiklet", "Taksi"], "icon": "✈️"},
 	{"l1": "Tohum", "r1": "Fidan", "l2": "Yumurta", "ans": "Civciv", "wrong": ["Tüy", "Yuva", "Su"], "icon": "🐥"},
@@ -412,6 +412,27 @@ func generate_blitz_puzzle(solved_so_far: int, avoid_keys: Dictionary = {}) -> D
 		pool = ["seq_fib_sq", "matrix_num_sum", "scale_hard", "code_func", "sudoku_4x4", "cubes_count_mid", "op_puzzle"]
 	var bonus: bool = (solved_so_far > 0 and solved_so_far % 4 == 0)
 	return generate_puzzle(pool[randi() % pool.size()], bonus, avoid_keys)
+
+
+func generate_arena_puzzles(match_seed: int, tier: String = "ilkokul") -> Array[Dictionary]:
+	var kinds: Array[String]
+	match tier:
+		"ortaokul":
+			kinds = ["seq_mid", "matrix_3x3_latin", "scale_mid", "cubes_count_mid", "analogy_mid"]
+		"lise":
+			kinds = ["seq_step2", "matrix_num_mul", "scale_hard", "cubes_count_mid", "analogy_lise"]
+		_:
+			kinds = ["seq_easy", "matrix_2x2", "scale_easy", "cubes_count_easy", "analogy_easy"]
+
+	seed(match_seed)
+	var out: Array[Dictionary] = []
+	var avoid: Dictionary = {}
+	for i in range(kinds.size()):
+		var p: Dictionary = generate_puzzle(kinds[i], i == kinds.size() - 1, avoid)
+		avoid[str(p.get("puzzle_key", ""))] = true
+		out.append(p)
+	randomize()
+	return out
 
 
 func generate_puzzle(kind: String, bonus: bool = false, avoid_keys: Dictionary = {}) -> Dictionary:

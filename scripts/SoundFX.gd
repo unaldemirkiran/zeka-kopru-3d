@@ -491,7 +491,7 @@ func play_star_pop(star_idx: int = 0) -> void:
 
 
 static func _sanitize_tts_text(raw: String) -> String:
-	var s: String = raw.replace("🪙", " altın ").replace("•", ", ").replace("×", " çarpı ")
+	var s: String = raw.replace("💰", " altın ").replace("🪙", " altın ").replace("•", ", ").replace("×", " çarpı ")
 	s = s.replace("✓", "").replace("★", "").replace("☆", "")
 	var out: String = ""
 	for i in range(s.length()):

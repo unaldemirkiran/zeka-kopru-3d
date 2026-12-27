@@ -79,19 +79,35 @@ var blitz_last_sec: int = 60
 var session_timer_left: float = 0.0
 var session_timer_total: float = 0.0
 var combo_count: int = 0
+var question_mistakes: int = 0
 var session_score: int = 0
 var session_coins: int = 0
+var session_trophies: int = 0
+var session_penalty_coins: int = 0
+var session_penalty_xp: int = 0
+var session_penalty_trophies: int = 0
 var banner_timer: float = 0.0
 var _toast_timer: float = 0.0
 var _drag_active: bool = false
 var _study_flush_timer: float = 0.0
 
 # Arena 1v1 Duel State
+var arena_mode: String = "bot" # "live" | "ghost" | "bot"
+var arena_match_id: String = ""
+var arena_match_seed: int = 0
+var arena_pregen_puzzles: Array[Dictionary] = []
+var arena_start_ms: int = 0
+var arena_step_times_ms: Array[int] = []
+var arena_ghost_times: Array[int] = []
+var arena_ghost_next_idx: int = 0
+var arena_opp_done: bool = false
+var arena_opp_trophies: int = 0
 var arena_player_score: int = 0
 var arena_opp_score: int = 0
-var arena_opp_name: String = "Bilge Baykuş"
+var arena_opp_name: String = "Baykuş Bilge"
 var arena_opp_avatar: String = "avatar_owl.svg"
 var arena_opp_timer: float = 8.5
+var _arena_session_token: int = 0
 
 # Subject Puzzle States
 var current_math_problem: Dictionary = {}
@@ -119,7 +135,7 @@ var _safe_pad_top: int = 16
 var _safe_pad_bottom: int = 18
 var _safe_pad_left: int = 14
 var _safe_pad_right: int = 14
-var _bottom_nav_h: int = 80
+var _bottom_nav_h: int = 96
 var _last_back_ticks_ms: int = 0
 var _ui_pulse_time: float = 0.0
 var _last_wrong_choice_idx: int = -1
@@ -142,9 +158,6 @@ var _goal_sub_lbl: Label
 var _goal_segs: Array[Panel] = []
 var _goal_gift_btn: Button
 var _map_acad_btns: Dictionary = {}
-var _map_world_lbl: Label
-var _map_world_prev_btn: Button
-var _map_world_next_btn: Button
 
 var _home_tabs_ui: HomeTabsUI
 var _bottom_nav_panel: PanelContainer
@@ -171,6 +184,8 @@ var _arena_bar_progress: ProgressBar
 var _arena_p_lbl: Label
 var _arena_o_lbl: Label
 var _stage_frame: PanelContainer
+var _stage_world_chip: PanelContainer
+var _stage_world_chip_lbl: Label
 var _subvp_container: SubViewportContainer
 var _subvp: SubViewport
 var _bridge_world: Node3D
@@ -198,8 +213,12 @@ var _celebration_fx: CelebrationFX
 var _toast_panel: PanelContainer
 var _toast_lbl: Label
 var _match_overlay: Control
+var _match_title_lbl: Label
+var _match_badge_lbl: Label
+var _match_me_av_holder: Control
 var _match_opp_lbl: Label
 var _match_opp_av_holder: Control
+var _match_cancel_btn: Button
 
 var _modal_win: Control
 var _win_card: PanelContainer
@@ -209,10 +228,13 @@ var _win_star_panels: Array[PanelContainer] = []
 var _win_star_lbls: Array[Label] = []
 var _win_balloon_hint_lbl: Label
 var _win_reward_lbl: Label
+var _win_summary_pill: PanelContainer
+var _win_summary_lbl: Label
 var _win_list_title_lbl: Label
 var _win_words_flow: HFlowContainer
 var _win_next_btn: Button
 var _win_share_btn: Button
+var _win_shop_btn: Button
 
 var _modal_chars: Control
 var _chars_grid: GridContainer
@@ -239,7 +261,7 @@ func _ready() -> void:
 	add_child(_level_intro_ui)
 
 	_extra_modals = ExtraModals.new()
-	_extra_modals.setup(_font_bold)
+	_extra_modals.setup(_font_bold, _font_reg, _safe_pad_top, _safe_pad_bottom)
 	add_child(_extra_modals)
 	_extra_modals.cosmetics_changed.connect(_on_cosmetics_changed)
 	_extra_modals.profile_changed.connect(_on_profile_changed)
@@ -263,6 +285,11 @@ func _ready() -> void:
 	add_child(_onboarding_ui)
 
 	_build_achievement_toast()
+
+	ArenaNetwork.match_status_changed.connect(_on_arena_status_changed)
+	ArenaNetwork.match_found.connect(_on_arena_match_found)
+	ArenaNetwork.opponent_updated.connect(_on_arena_opponent_updated)
+	ArenaNetwork.match_cancelled.connect(_on_arena_match_cancelled)
 
 	_celebration_fx = CelebrationFX.new()
 	_celebration_fx.setup(_font_bold)
@@ -319,6 +346,10 @@ func _handle_back_navigation() -> void:
 		SoundFX.play_ui_click()
 	elif _level_intro_ui != null and _level_intro_ui.visible:
 		_level_intro_ui.visible = false
+		SoundFX.play_ui_click()
+	elif _match_overlay != null and _match_overlay.visible:
+		if ArenaNetwork.is_searching():
+			ArenaNetwork.cancel_matchmaking()
 		SoundFX.play_ui_click()
 	elif _game_screen != null and _game_screen.visible:
 		_cancel_active_game()
@@ -377,15 +408,24 @@ func _process(delta: float) -> void:
 		if _game_timer_lbl != null:
 			_game_timer_lbl.text = "⏱ %02d:%02d" % [s_left / 60, s_left % 60]
 
-	if in_game and is_arena and not is_busy:
-		arena_opp_timer -= delta
-		if arena_opp_timer <= 0.0:
-			arena_opp_timer = randf_range(7.2, 10.8)
-			if randf() < 0.72:
-				arena_opp_score += 1
+	if in_game and is_arena:
+		if arena_mode == "ghost":
+			var elapsed_now: int = Time.get_ticks_msec() - arena_start_ms
+			while arena_ghost_next_idx < arena_ghost_times.size() and elapsed_now >= arena_ghost_times[arena_ghost_next_idx]:
+				arena_ghost_next_idx += 1
+				arena_opp_score = mini(5, arena_opp_score + 1)
 				_update_arena_bar()
-				_show_banner("🦉", "%s hızlı davrandı! Sıradaki soruyu kap!" % arena_opp_name, "warn", true)
+				_show_banner("👻", "%s puan aldı! Hızlan!" % arena_opp_name, "warn", true)
 				SoundFX.play_wobble()
+		elif arena_mode == "bot" and not is_busy:
+			arena_opp_timer -= delta
+			if arena_opp_timer <= 0.0:
+				arena_opp_timer = randf_range(7.2, 10.8)
+				if randf() < 0.72:
+					arena_opp_score += 1
+					_update_arena_bar()
+					_show_banner("🤖", "%s hızlı davrandı! Sıradaki soruyu kap!" % arena_opp_name, "warn", true)
+					SoundFX.play_wobble()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -468,7 +508,7 @@ func _on_viewport_resized() -> void:
 		_map_top_overlay.offset_left = maxi(14, _safe_pad_left)
 		_map_top_overlay.offset_right = -maxi(14, _safe_pad_right)
 	if _world_map_ui != null:
-		_world_map_ui.set_top_bottom_padding(float(_safe_pad_top + 236), float(_bottom_nav_h + _safe_pad_bottom + 24))
+		_world_map_ui.set_top_bottom_padding(float(_safe_pad_top + 230), float(_bottom_nav_h + _safe_pad_bottom + 24))
 	if _home_tabs_ui != null:
 		_home_tabs_ui.set_safe_area(_safe_pad_top, _safe_pad_bottom, _bottom_nav_h)
 	if _level_intro_ui != null:
@@ -564,7 +604,7 @@ func _build_home_screen() -> void:
 
 	_world_map_ui = WorldMapUI.new()
 	_world_map_ui.setup(_font_bold)
-	_world_map_ui.set_top_bottom_padding(float(_safe_pad_top + 236), float(_bottom_nav_h + _safe_pad_bottom + 24))
+	_world_map_ui.set_top_bottom_padding(float(_safe_pad_top + 230), float(_bottom_nav_h + _safe_pad_bottom + 24))
 	_world_map_ui.level_selected.connect(_on_map_level_tapped)
 	_world_map_ui.locked_step_tapped.connect(_on_locked_step_tapped)
 	_world_map_ui.burst_requested.connect(func(pos: Vector2, cnt: int):
@@ -735,19 +775,19 @@ func _build_home_screen() -> void:
 	goal_card.add_child(ghb)
 	_map_top_overlay.add_child(goal_card)
 
-	# 3) Compact Floating Academy & World Switcher Pills
+	# 3) Floating Academy & World Switcher Controls (Bold, Large & Tactile)
 	var ctrl_row := HBoxContainer.new()
-	ctrl_row.add_theme_constant_override("separation", 6)
+	ctrl_row.add_theme_constant_override("separation", 8)
 	_map_acad_btns.clear()
 	for ac in ACADEMY_SHORT:
 		var aid: String = str(ac["id"])
 		var ab := Button.new()
 		ab.text = str(ac["label"])
 		ab.focus_mode = Control.FOCUS_NONE
-		ab.custom_minimum_size = Vector2(0, 32)
+		ab.custom_minimum_size = Vector2(0, 44)
 		ab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ab.add_theme_font_override("font", _font_bold)
-		ab.add_theme_font_size_override("font_size", 12)
+		ab.add_theme_font_size_override("font_size", 15)
 		ab.pressed.connect(func():
 			SoundFX.play_ui_click()
 			SaveManager.selected_subject = aid
@@ -758,36 +798,6 @@ func _build_home_screen() -> void:
 		ctrl_row.add_child(ab)
 		_map_acad_btns[aid] = ab
 	_map_top_overlay.add_child(ctrl_row)
-
-	var world_bar := PanelContainer.new()
-	world_bar.add_theme_stylebox_override("panel", UITheme.card_box(Color(1, 1, 1, 0.90), 999, Color.TRANSPARENT, 0, 6, 8, 4))
-	var whb := HBoxContainer.new()
-	whb.alignment = BoxContainer.ALIGNMENT_CENTER
-	whb.add_theme_constant_override("separation", 6)
-	_map_world_prev_btn = UITheme.make_icon_circle_btn("back_chevron", 28.0, Color("#F2F1F8"), UITheme.TEXT_DARK)
-	_map_world_prev_btn.pressed.connect(func():
-		SoundFX.play_ui_click()
-		_world_map_ui.select_world_delta(-1)
-		_update_world_switcher_label()
-	)
-	_map_world_lbl = Label.new()
-	_map_world_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_map_world_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_map_world_lbl.clip_text = true
-	_map_world_lbl.add_theme_font_override("font", _font_bold)
-	_map_world_lbl.add_theme_font_size_override("font_size", 13)
-	_map_world_lbl.add_theme_color_override("font_color", UITheme.TEXT_DARK)
-	_map_world_next_btn = UITheme.make_icon_circle_btn("next_chevron", 28.0, Color("#F2F1F8"), UITheme.TEXT_DARK)
-	_map_world_next_btn.pressed.connect(func():
-		SoundFX.play_ui_click()
-		_world_map_ui.select_world_delta(1)
-		_update_world_switcher_label()
-	)
-	whb.add_child(_map_world_prev_btn)
-	whb.add_child(_map_world_lbl)
-	whb.add_child(_map_world_next_btn)
-	world_bar.add_child(whb)
-	_map_top_overlay.add_child(world_bar)
 
 	# TABS 1–4: HomeTabsUI
 	_home_tabs_ui = HomeTabsUI.new()
@@ -820,11 +830,13 @@ func _build_home_screen() -> void:
 	bnsb.bg_color = UITheme.SURFACE_WHITE
 	bnsb.corner_radius_top_left = 26
 	bnsb.corner_radius_top_right = 26
-	bnsb.shadow_color = Color(0.24, 0.20, 0.45, 0.12)
+	bnsb.border_width_top = 1
+	bnsb.border_color = Color("#E8E6F4")
+	bnsb.shadow_color = Color(0.24, 0.20, 0.45, 0.14)
 	bnsb.shadow_size = 18
 	bnsb.shadow_offset = Vector2(0, -4)
-	bnsb.content_margin_left = 10
-	bnsb.content_margin_right = 10
+	bnsb.content_margin_left = 8
+	bnsb.content_margin_right = 8
 	bnsb.content_margin_top = 8
 	bnsb.content_margin_bottom = maxi(10, _safe_pad_bottom)
 	_bottom_nav_panel.add_theme_stylebox_override("panel", bnsb)
@@ -837,16 +849,17 @@ func _build_home_screen() -> void:
 
 	_nav_items.clear()
 	var nav_icons: Array[String] = ["nav_planet", "nav_book", "nav_podium", "nav_clipboard", "avatar"]
+	var nav_labels: Array[String] = ["Harita", "Deneme", "Arena", "Testler", "Profil"]
 	for i in range(5):
 		var tab_i: int = i
 		var nb := Button.new()
-		nb.flat = true
+		nb.flat = false
 		nb.focus_mode = Control.FOCUS_NONE
 		nb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nb.custom_minimum_size = Vector2(0, 56)
+		nb.custom_minimum_size = Vector2(0, 74)
 		nb.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-		nb.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
-		nb.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
+		nb.add_theme_stylebox_override("hover", UITheme.card_box(Color("#F6F4FF"), 18, Color.TRANSPARENT, 0, 0, 2, 4))
+		nb.add_theme_stylebox_override("pressed", UITheme.card_box(Color("#EBE6FF"), 18, Color.TRANSPARENT, 0, 0, 2, 4))
 		nb.pressed.connect(func():
 			SoundFX.play_ui_click()
 			_switch_home_tab(tab_i)
@@ -857,24 +870,33 @@ func _build_home_screen() -> void:
 		nvb.set_anchors_preset(Control.PRESET_FULL_RECT)
 		nvb.alignment = BoxContainer.ALIGNMENT_CENTER
 		nvb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		nvb.add_theme_constant_override("separation", 4)
+		nvb.add_theme_constant_override("separation", 2)
 
 		var ic_cc := CenterContainer.new()
 		ic_cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		if i < 4:
-			var ic := GlossyIcons.create(nav_icons[i], Vector2(36, 36))
+			var ic := GlossyIcons.create(nav_icons[i], Vector2(44, 44))
 			ic_cc.add_child(ic)
 		else:
 			_nav_avatar_holder = Control.new()
-			_nav_avatar_holder.custom_minimum_size = Vector2(38, 38)
+			_nav_avatar_holder.custom_minimum_size = Vector2(46, 46)
 			_nav_avatar_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			ic_cc.add_child(_nav_avatar_holder)
 		nvb.add_child(ic_cc)
 
+		var lbl := Label.new()
+		lbl.text = nav_labels[i]
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lbl.add_theme_font_override("font", _font_bold)
+		lbl.add_theme_font_size_override("font_size", 12)
+		lbl.add_theme_color_override("font_color", UITheme.PRIMARY if i == 0 else Color("#5E5D78"))
+		nvb.add_child(lbl)
+
 		var ind_cc := CenterContainer.new()
 		ind_cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var ind := Panel.new()
-		ind.custom_minimum_size = Vector2(22, 4)
+		ind.custom_minimum_size = Vector2(30, 4)
 		ind.add_theme_stylebox_override("panel", UITheme.flat_pill(UITheme.PRIMARY))
 		ind.visible = (i == 0)
 		ind_cc.add_child(ind)
@@ -882,18 +904,24 @@ func _build_home_screen() -> void:
 
 		nb.add_child(nvb)
 		nav_hb.add_child(nb)
-		_nav_items.append({"btn": nb, "ind": ind, "cc": ic_cc})
+		_nav_items.append({"btn": nb, "ind": ind, "cc": ic_cc, "lbl": lbl})
 
 
 func _switch_home_tab(tab_idx: int) -> void:
 	_active_tab = clampi(tab_idx, 0, 4)
 	_map_page.visible = (_active_tab == 0)
 	_home_tabs_ui.visible = (_active_tab != 0)
+	var act_bg := UITheme.card_box(Color("#F1EEFF"), 18, Color("#DFD9FB"), 1, 0, 2, 4)
 	for i in range(_nav_items.size()):
+		var is_act: bool = (i == _active_tab)
+		var nb: Button = _nav_items[i]["btn"]
 		var ind: Panel = _nav_items[i]["ind"]
 		var cc: Control = _nav_items[i]["cc"]
-		ind.visible = (i == _active_tab)
-		cc.modulate = Color.WHITE if i == _active_tab else Color(1, 1, 1, 0.72)
+		var lbl: Label = _nav_items[i]["lbl"]
+		nb.add_theme_stylebox_override("normal", act_bg if is_act else StyleBoxEmpty.new())
+		ind.visible = is_act
+		cc.modulate = Color.WHITE if is_act else Color(1, 1, 1, 0.94)
+		lbl.add_theme_color_override("font_color", UITheme.PRIMARY if is_act else Color("#5E5D78"))
 	_refresh_nav_avatar()
 	if _active_tab == 0:
 		_render_map_tab()
@@ -905,7 +933,7 @@ func _refresh_nav_avatar() -> void:
 	if _nav_avatar_holder != null:
 		for c in _nav_avatar_holder.get_children():
 			c.queue_free()
-		_nav_avatar_holder.add_child(UITheme.make_avatar_widget(SaveManager.selected_char, 38.0, UITheme.STAR_GOLD, 0.06))
+		_nav_avatar_holder.add_child(UITheme.make_avatar_widget(SaveManager.selected_char, 46.0, UITheme.STAR_GOLD, 0.075))
 
 
 func _render_home() -> void:
@@ -938,7 +966,7 @@ func _render_map_tab() -> void:
 	_map_tier_lbl.text = t_name
 	_map_stars_lbl.text = str(SaveManager.get_total_stars())
 	_map_trophy_lbl.text = str(SaveManager.trophies)
-	_map_coins_lbl.text = "🪙 %d" % SaveManager.coins
+	_map_coins_lbl.text = "💰 %d" % SaveManager.coins
 
 	# Daily Goal progress (0/3)
 	var gp: int = SaveManager.get_daily_goal_progress()
@@ -957,17 +985,25 @@ func _render_map_tab() -> void:
 		_goal_sub_lbl.text = "%d etkinlik daha bitir, hediyeni aç." % (3 - gp)
 		_goal_gift_btn.modulate = Color.WHITE
 
-	# Academy pill colors
+	# Academy pill colors (tactile 3D pills with crisp borders)
 	for ac in ACADEMY_SHORT:
 		var aid: String = str(ac["id"])
 		var btn: Button = _map_acad_btns[aid]
 		var act: bool = (aid == subj)
 		var ac_col: Color = Color(str(ac["color"]))
-		var bg: Color = ac_col if act else Color(1, 1, 1, 0.90)
+		var bg: Color = ac_col if act else Color.WHITE
+		var border_col: Color = ac_col.darkened(0.22) if act else Color("#D8D6EC")
 		var fg: Color = Color.WHITE if act else UITheme.TEXT_DARK
-		btn.add_theme_stylebox_override("normal", UITheme.flat_pill(bg, Color.TRANSPARENT, 0, 8, 6))
-		btn.add_theme_stylebox_override("hover", UITheme.flat_pill(bg.lightened(0.06), Color.TRANSPARENT, 0, 8, 6))
-		btn.add_theme_stylebox_override("pressed", UITheme.flat_pill(bg.darkened(0.08), Color.TRANSPARENT, 0, 8, 6))
+		var nsb := UITheme.card_box(bg, 999, border_col, 2, 8 if act else 6, 8, 6)
+		nsb.border_width_bottom = 4
+		var hsb: StyleBoxFlat = nsb.duplicate()
+		hsb.bg_color = bg.lightened(0.05) if act else Color("#F8F7FC")
+		var psb: StyleBoxFlat = nsb.duplicate()
+		psb.bg_color = bg.darkened(0.08)
+		psb.border_width_bottom = 2
+		btn.add_theme_stylebox_override("normal", nsb)
+		btn.add_theme_stylebox_override("hover", hsb)
+		btn.add_theme_stylebox_override("pressed", psb)
 		btn.add_theme_color_override("font_color", fg)
 		btn.add_theme_color_override("font_hover_color", fg)
 		btn.add_theme_color_override("font_pressed_color", fg)
@@ -980,21 +1016,6 @@ func _render_map_tab() -> void:
 		_: worlds = LogicData.LOGIC_WORLDS
 
 	_world_map_ui.set_worlds(subj, worlds, UITheme.PRIMARY, true)
-	_update_world_switcher_label()
-
-
-func _update_world_switcher_label() -> void:
-	var cw: Dictionary = _world_map_ui.get_current_world()
-	if cw.is_empty():
-		_map_world_lbl.text = ""
-		return
-	var idx: int = _world_map_ui.get_current_world_index()
-	var total: int = _world_map_ui.get_world_count()
-	_map_world_lbl.text = "%s %s  (%d/%d)" % [str(cw.get("icon", "🌍")), str(cw.get("name", "")), idx + 1, total]
-	_map_world_prev_btn.disabled = (idx <= 0)
-	_map_world_next_btn.disabled = (idx >= total - 1)
-	_map_world_prev_btn.modulate = Color.WHITE if idx > 0 else Color(1, 1, 1, 0.35)
-	_map_world_next_btn.modulate = Color.WHITE if idx < total - 1 else Color(1, 1, 1, 0.35)
 
 
 func _on_claim_daily_gift() -> void:
@@ -1002,7 +1023,7 @@ func _on_claim_daily_gift() -> void:
 		SoundFX.play_level_win()
 		if _celebration_fx != null:
 			_celebration_fx.spawn_burst(_goal_gift_btn.get_global_rect().get_center(), 28)
-		_show_toast("🎁 Günlük Hediye Açıldı! +50 🪙 Altın ve +30 🏆 Kupa!")
+		_show_toast("🎁 Günlük Hediye Açıldı! +50 💰 Altın ve +30 🏆 Kupa!")
 		_render_map_tab()
 	else:
 		SoundFX.play_ui_click()
@@ -1087,7 +1108,7 @@ func _open_special_intro(kind: String) -> void:
 			payload["prompt_pill"] = "🏆 = ?"
 			payload["example_text"] = "Mantık  •  Matris  •  3D Küp"
 			payload["example_size"] = 20
-			payload["sample_options"] = ["+30 🏆", "+50 🪙", "★ 3"]
+			payload["sample_options"] = ["+30 🏆", "+50 💰", "★ 3"]
 			payload["sample_answer_idx"] = 0
 			payload["goal_title"] = "Günün denemesini tamamla"
 			payload["goal_desc"] = "5 özenle seçilmiş soruyu çöz, kupa ve günlük seri ödülünü kap."
@@ -1102,7 +1123,7 @@ func _open_special_intro(kind: String) -> void:
 			payload["prompt_pill"] = str(wk["icon"]) + " Güçlen"
 			payload["example_text"] = str(wk["name"]) + " Egzersizi"
 			payload["example_size"] = 22
-			payload["sample_options"] = ["%100", "+30 🪙", "4 soru"]
+			payload["sample_options"] = ["%100", "+30 💰", "4 soru"]
 			payload["sample_answer_idx"] = 0
 			payload["goal_title"] = "Gelişime açık alanını güçlendir"
 			payload["goal_desc"] = "Sana özel seçilmiş 4 soruyla hızını ve doğruluğunu artır."
@@ -1223,7 +1244,7 @@ func _build_game_screen() -> void:
 	var timer_pill := PanelContainer.new()
 	timer_pill.add_theme_stylebox_override("panel", UITheme.flat_pill(Color(1, 1, 1, 0.85), Color.TRANSPARENT, 0, 10, 5))
 	_game_timer_lbl = Label.new()
-	_game_timer_lbl.text = "🪙 0"
+	_game_timer_lbl.text = "💰 0"
 	_game_timer_lbl.add_theme_font_override("font", _font_bold)
 	_game_timer_lbl.add_theme_font_size_override("font_size", 14)
 	_game_timer_lbl.add_theme_color_override("font_color", UITheme.TEXT_DARK)
@@ -1327,13 +1348,15 @@ func _build_game_screen() -> void:
 	var sssb := StyleBoxFlat.new()
 	sssb.bg_color = Color("#4FC3F7")
 	sssb.set_corner_radius_all(26)
+	sssb.set_border_width_all(3)
+	sssb.border_color = Color(1.0, 1.0, 1.0, 0.90)
 	sssb.content_margin_left = 0
 	sssb.content_margin_right = 0
 	sssb.content_margin_top = 0
 	sssb.content_margin_bottom = 0
 	sssb.shadow_color = UITheme.SHADOW_COLOR
-	sssb.shadow_size = 12
-	sssb.shadow_offset = Vector2(0, 4)
+	sssb.shadow_size = 16
+	sssb.shadow_offset = Vector2(0, 6)
 	stage_shadow.add_theme_stylebox_override("panel", sssb)
 	root_vb.add_child(stage_shadow)
 
@@ -1366,7 +1389,7 @@ func _build_game_screen() -> void:
 	_subvp.own_world_3d = true
 	_subvp.transparent_bg = false
 	_subvp.handle_input_locally = false
-	_subvp.msaa_3d = Viewport.MSAA_2X
+	_subvp.msaa_3d = Viewport.MSAA_DISABLED
 	_subvp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_subvp_container.add_child(_subvp)
 
@@ -1398,6 +1421,22 @@ func _build_game_screen() -> void:
 	bhb.add_child(_banner_text_lbl)
 	_banner_panel.add_child(bhb)
 	stage_overlay.add_child(_banner_panel)
+
+	# Compact frosted-glass World & Progress chip at bottom-left of 3D stage
+	_stage_world_chip = PanelContainer.new()
+	_stage_world_chip.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_stage_world_chip.offset_left = 12
+	_stage_world_chip.offset_bottom = -10
+	_stage_world_chip.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_stage_world_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage_world_chip.add_theme_stylebox_override("panel", UITheme.card_box(Color(0.07, 0.11, 0.22, 0.56), 999, Color(1.0, 1.0, 1.0, 0.30), 1, 0, 12, 5))
+	_stage_world_chip_lbl = Label.new()
+	_stage_world_chip_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage_world_chip_lbl.add_theme_font_override("font", _font_bold)
+	_stage_world_chip_lbl.add_theme_font_size_override("font_size", 12)
+	_stage_world_chip_lbl.add_theme_color_override("font_color", Color.WHITE)
+	_stage_world_chip.add_child(_stage_world_chip_lbl)
+	stage_overlay.add_child(_stage_world_chip)
 
 	# 4) Portrait Vertical Question & Answer Dock (Image 8!)
 	_dock_panel = PanelContainer.new()
@@ -1484,35 +1523,57 @@ func _build_matchmaking_overlay() -> void:
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_match_overlay.add_child(cc)
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(400, 290)
+	card.custom_minimum_size = Vector2(420, 320)
 	card.add_theme_stylebox_override("panel", UITheme.card_box(Color.WHITE, 28, UITheme.BORDER_LIGHT, 1, 20, 22, 22))
 	cc.add_child(card)
 	var vb := VBoxContainer.new()
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_theme_constant_override("separation", 14)
-	var tl := Label.new()
-	tl.text = "⚔️ Rakip Bulundu!"
-	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tl.add_theme_font_override("font", _font_bold)
-	tl.add_theme_font_size_override("font_size", 24)
-	tl.add_theme_color_override("font_color", UITheme.TEXT_DARK)
-	vb.add_child(tl)
+
+	_match_title_lbl = Label.new()
+	_match_title_lbl.text = "🌐 Gerçek Rakip Aranıyor…"
+	_match_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_match_title_lbl.add_theme_font_override("font", _font_bold)
+	_match_title_lbl.add_theme_font_size_override("font_size", 22)
+	_match_title_lbl.add_theme_color_override("font_color", UITheme.TEXT_DARK)
+	vb.add_child(_match_title_lbl)
+
 	var vs_row := HBoxContainer.new()
 	vs_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	vs_row.add_theme_constant_override("separation", 20)
-	vs_row.add_child(UITheme.make_avatar_widget(SaveManager.selected_char, 84.0, UITheme.PRIMARY, 0.08))
+	_match_me_av_holder = Control.new()
+	_match_me_av_holder.custom_minimum_size = Vector2(84, 84)
+	vs_row.add_child(_match_me_av_holder)
 	vs_row.add_child(GlossyIcons.create("vs_emblem", Vector2(48, 48)))
 	_match_opp_av_holder = Control.new()
 	_match_opp_av_holder.custom_minimum_size = Vector2(84, 84)
 	vs_row.add_child(_match_opp_av_holder)
 	vb.add_child(vs_row)
+
+	_match_badge_lbl = Label.new()
+	_match_badge_lbl.text = "Kalan süre: 12 sn"
+	_match_badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_match_badge_lbl.add_theme_font_override("font", _font_bold)
+	_match_badge_lbl.add_theme_font_size_override("font_size", 14)
+	_match_badge_lbl.add_theme_color_override("font_color", UITheme.TEXT_MUTED)
+	vb.add_child(_match_badge_lbl)
+
 	_match_opp_lbl = Label.new()
-	_match_opp_lbl.text = "Bilge Baykuş ile 5 soru!"
+	_match_opp_lbl.text = "Çevrimiçi oyuncular aranıyor…"
 	_match_opp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_match_opp_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_match_opp_lbl.add_theme_font_override("font", _font_reg)
 	_match_opp_lbl.add_theme_font_size_override("font_size", 15)
 	_match_opp_lbl.add_theme_color_override("font_color", UITheme.PRIMARY)
 	vb.add_child(_match_opp_lbl)
+
+	_match_cancel_btn = _make_3d_button("İptal", Color("#F2F1F8"), Color("#DAD8EC"), UITheme.TEXT_DARK, 15, 999, 44)
+	_match_cancel_btn.pressed.connect(func():
+		SoundFX.play_ui_click()
+		ArenaNetwork.cancel_matchmaking()
+	)
+	vb.add_child(_match_cancel_btn)
+
 	card.add_child(vb)
 	add_child(_match_overlay)
 
@@ -1554,6 +1615,8 @@ func _sync_3d_viewports() -> void:
 		_subvp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if game_active else SubViewport.UPDATE_DISABLED
 	if _bridge_world != null:
 		_bridge_world.set_active(game_active)
+		if game_active:
+			_bridge_world.call_deferred("update_camera_for_viewport")
 
 
 func _show_screen(name_id: String) -> void:
@@ -1567,6 +1630,10 @@ func _show_screen(name_id: String) -> void:
 
 
 func _cancel_active_game() -> void:
+	_arena_session_token += 1
+	ArenaNetwork.stop_live_polling()
+	if ArenaNetwork.is_searching():
+		ArenaNetwork.cancel_matchmaking()
 	is_blitz = false
 	is_arena = false
 	is_iq_test = false
@@ -1628,47 +1695,128 @@ func _start_spatial_3d() -> void:
 
 
 func _start_arena() -> void:
+	_arena_session_token += 1
+	ArenaNetwork.stop_live_polling()
+	if _match_me_av_holder != null:
+		for c in _match_me_av_holder.get_children():
+			c.queue_free()
+		_match_me_av_holder.add_child(UITheme.make_avatar_widget(SaveManager.selected_char, 84.0, UITheme.PRIMARY, 0.08))
+	if _match_opp_av_holder != null:
+		for c in _match_opp_av_holder.get_children():
+			c.queue_free()
+		var q_panel := PanelContainer.new()
+		q_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+		q_panel.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.PILL_LAVENDER_BG, 999, UITheme.PRIMARY, 3, 0, 0, 0))
+		var q_lbl := Label.new()
+		q_lbl.text = "?"
+		q_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		q_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		q_lbl.add_theme_font_override("font", _font_bold)
+		q_lbl.add_theme_font_size_override("font_size", 42)
+		q_lbl.add_theme_color_override("font_color", UITheme.PRIMARY)
+		q_panel.add_child(q_lbl)
+		_match_opp_av_holder.add_child(q_panel)
+	_match_title_lbl.text = "🌐 Gerçek Rakip Aranıyor…"
+	_match_badge_lbl.text = "Kalan süre: 12 sn"
+	_match_opp_lbl.text = "Sunucuya bağlanılıyor…"
+	_match_cancel_btn.visible = true
+	_match_overlay.visible = true
+	ArenaNetwork.start_matchmaking(str(SaveManager.get_network_identity()["tier"]))
+
+
+func _on_arena_status_changed(text: String, remaining_sec: int) -> void:
+	if _match_overlay == null or not _match_overlay.visible:
+		return
+	_match_opp_lbl.text = text
+	if remaining_sec > 0:
+		_match_badge_lbl.text = "Kalan süre: %d sn" % remaining_sec
+	else:
+		_match_badge_lbl.text = "Son kontrol…"
+
+
+func _on_arena_match_cancelled() -> void:
+	if _match_overlay != null:
+		_match_overlay.visible = false
+
+
+func _on_arena_match_found(info: Dictionary) -> void:
+	_arena_session_token += 1
+	var my_token: int = _arena_session_token
 	active_subject = "logic"
 	_clear_mode_flags()
 	is_arena = true
+	arena_mode = str(info.get("mode", "bot"))
+	arena_match_id = str(info.get("match_id", ""))
+	arena_match_seed = int(info.get("seed", 123456))
+	var tier_s: String = str(info.get("tier", SaveManager.selected_tier))
 	arena_player_score = 0
 	arena_opp_score = 0
-	var opp_pool: Array[Dictionary] = []
-	for op_i in ARENA_OPPONENTS:
-		if str(op_i.get("id", "")) != SaveManager.selected_char:
-			opp_pool.append(op_i)
-	var opp: Dictionary = opp_pool[randi() % opp_pool.size()] if not opp_pool.is_empty() else ARENA_OPPONENTS[0]
-	arena_opp_name = str(opp["name"])
-	arena_opp_avatar = str(opp["avatar"])
+	arena_opp_done = false
+	arena_opp_name = str(info.get("opp_name", "Baykuş Bilge"))
+	arena_opp_avatar = str(info.get("opp_avatar", "avatar_owl.svg"))
+	arena_opp_trophies = int(info.get("opp_trophies", 0))
+	arena_step_times_ms.clear()
+	arena_ghost_times.clear()
+	var raw_gt: Variant = info.get("ghost_step_times", [])
+	if typeof(raw_gt) == TYPE_ARRAY:
+		for t in raw_gt:
+			arena_ghost_times.append(int(t))
+	arena_ghost_next_idx = 0
 	arena_opp_timer = randf_range(7.5, 10.5)
 	session_timer_total = 90.0
 	session_timer_left = 90.0
 
-	var arena_bridges: Array[Dictionary] = [
-		{"kind": "seq_easy", "bonus": false},
-		{"kind": "matrix_2x2", "bonus": false},
-		{"kind": "scale_easy", "bonus": false},
-		{"kind": "cubes_count_easy", "bonus": false},
-		{"kind": "analogy_easy", "bonus": true}
-	]
+	arena_pregen_puzzles = LogicData.generate_arena_puzzles(arena_match_seed, tier_s)
+	var arena_bridges: Array[Dictionary] = []
+	for p in arena_pregen_puzzles:
+		arena_bridges.append({"kind": str(p.get("kind", "seq_easy")), "bonus": bool(p.get("bonus", false))})
+
+	var mode_tag: String = "Canlı" if arena_mode == "live" else ("Kayıtlı" if arena_mode == "ghost" else "Pratik")
 	current_world = LogicData.LOGIC_WORLDS[0]
-	current_level = {"id": -501, "title": "1v1 Arena • " + arena_opp_name, "bridges": arena_bridges}
+	current_level = {"id": -501, "title": "1v1 %s • %s" % [mode_tag, arena_opp_name], "bridges": arena_bridges}
 	_reset_session_vars()
 	_show_screen("game")
 	_setup_current_bridge()
 	_update_arena_bar()
 
-	# Crisp matchmaking flash overlay
+	# Show opponent card on overlay before duel begins
 	for c in _match_opp_av_holder.get_children():
 		c.queue_free()
 	_match_opp_av_holder.add_child(UITheme.make_avatar_widget(arena_opp_avatar, 84.0, UITheme.SUCCESS_GREEN, 0.08))
-	_match_opp_lbl.text = "%s ile 5 soruluk düello başlıyor!" % arena_opp_name
+	if arena_mode == "live":
+		_match_title_lbl.text = "⚔️ Gerçek Rakip Bulundu!"
+		_match_badge_lbl.text = "🏆 %d kupa • CANLI EŞLEŞME" % arena_opp_trophies
+	elif arena_mode == "ghost":
+		_match_title_lbl.text = "👻 Oyuncu Kaydı Bulundu!"
+		_match_badge_lbl.text = "🏆 %d kupa • Gerçek oyuncu hızı" % arena_opp_trophies
+	else:
+		_match_title_lbl.text = "🤖 Pratik Rakibi Hazır!"
+		_match_badge_lbl.text = "Şu an çevrimiçi rakip yok"
+	_match_opp_lbl.text = "%s ile aynı 5 soruluk düello başlıyor!" % arena_opp_name
+	_match_cancel_btn.visible = false
 	_match_overlay.visible = true
 	SoundFX.play_hero_cheer()
-	get_tree().create_timer(1.0).timeout.connect(func():
+	get_tree().create_timer(1.2).timeout.connect(func():
+		if my_token != _arena_session_token:
+			return
 		if _match_overlay != null:
 			_match_overlay.visible = false
+		arena_start_ms = Time.get_ticks_msec()
+		if arena_mode == "live":
+			ArenaNetwork.start_live_polling()
 	)
+
+
+func _on_arena_opponent_updated(opp_score: int, _opp_progress: int, opp_done: bool, _match_status: String) -> void:
+	if not is_arena or arena_mode != "live":
+		return
+	var gained: bool = (opp_score > arena_opp_score)
+	arena_opp_score = maxi(arena_opp_score, opp_score)
+	arena_opp_done = opp_done
+	_update_arena_bar()
+	if gained:
+		_show_banner("⚔️", "%s bir soru bildi! Hızlan!" % arena_opp_name, "warn", true)
+		SoundFX.play_wobble()
 
 
 func _update_arena_bar() -> void:
@@ -1835,8 +1983,13 @@ func _reset_session_vars() -> void:
 	mistakes_in_level = 0
 	correct_in_session = 0
 	combo_count = 0
+	question_mistakes = 0
 	session_score = 0
 	session_coins = 0
+	session_trophies = 0
+	session_penalty_coins = 0
+	session_penalty_xp = 0
+	session_penalty_trophies = 0
 	is_busy = false
 	_drag_active = false
 	_last_wrong_choice_idx = -1
@@ -1853,6 +2006,7 @@ func _reset_session_vars() -> void:
 
 func _setup_current_bridge() -> void:
 	is_busy = false
+	question_mistakes = 0
 	_last_wrong_choice_idx = -1
 	locked_slots = {}
 	current_hint = {}
@@ -1882,6 +2036,8 @@ func _setup_logic_bridge() -> void:
 		current_world = LogicData.LOGIC_WORLDS[wi]
 		_bridge_world.set_theme(current_world["theme"])
 		current_logic_puzzle = LogicData.generate_endless_puzzle(endless_streak, used_logic_keys)
+	elif is_arena and bridge_index < arena_pregen_puzzles.size():
+		current_logic_puzzle = arena_pregen_puzzles[bridge_index]
 	else:
 		var bridges: Array = current_level["bridges"]
 		var b_spec: Dictionary = bridges[clampi(bridge_index, 0, bridges.size() - 1)]
@@ -2047,6 +2203,20 @@ func _render_hud() -> void:
 		c.queue_free()
 
 	_game_hud_title_lbl.text = "%s • %s" % [str(current_world.get("name", "")), str(current_level.get("title", ""))]
+	if _stage_world_chip != null and _stage_world_chip_lbl != null:
+		var w_icon: String = str(current_world.get("icon", "🌍"))
+		var w_name: String = str(current_world.get("name", ""))
+		if is_arena:
+			var a_tot: int = maxi(1, arena_pregen_puzzles.size())
+			_stage_world_chip_lbl.text = "⚔️ 1v1 Arena • %d/%d" % [mini(bridge_index + 1, a_tot), a_tot]
+		elif is_blitz:
+			_stage_world_chip_lbl.text = "⚡ Hız Turu • %d" % (blitz_solved + 1)
+		elif is_endless:
+			_stage_world_chip_lbl.text = "%s %s • Seri %d" % [w_icon, w_name, endless_streak + 1]
+		else:
+			var tot_b: int = current_level["gaps"].size() if active_subject == "word" else current_level["bridges"].size()
+			_stage_world_chip_lbl.text = "%s %s • %d/%d" % [w_icon, w_name, mini(bridge_index + 1, maxi(1, tot_b)), maxi(1, tot_b)]
+		_stage_world_chip.visible = true
 	if is_blitz:
 		var s: int = int(ceil(blitz_time_left))
 		_game_timer_lbl.text = "⏱ %02d:%02d" % [s / 60, s % 60]
@@ -2059,7 +2229,7 @@ func _render_hud() -> void:
 	else:
 		var total_b: int = current_level["gaps"].size() if active_subject == "word" else current_level["bridges"].size()
 		if session_timer_total <= 0.0:
-			_game_timer_lbl.text = "🪙 %d" % SaveManager.coins
+			_game_timer_lbl.text = "💰 %d" % SaveManager.coins
 			_game_progress_bar.max_value = maxf(1.0, float(total_b))
 			_game_progress_bar.value = float(bridge_index + 1)
 		for i in range(total_b):
@@ -2131,14 +2301,18 @@ func _render_logic_ui() -> void:
 
 	var pal: Dictionary = UITheme.get_stage_palette("logic", is_arena or is_iq_test)
 
+	var q_card := PanelContainer.new()
+	q_card.add_theme_stylebox_override("panel", UITheme.card_box(Color(1, 1, 1, 0.94), 18, pal["border"], 2, 4, 14, 8))
 	var qlbl := Label.new()
-	qlbl.text = str(current_logic_puzzle.get("question", ""))
+	var q_raw: String = str(current_logic_puzzle.get("question", ""))
+	qlbl.text = "🧩  " + q_raw
 	qlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	qlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	qlbl.add_theme_font_override("font", _font_bold)
-	qlbl.add_theme_font_size_override("font_size", 18 if qlbl.text.length() <= 52 else 15)
+	qlbl.add_theme_font_size_override("font_size", 17 if q_raw.length() <= 52 else 14)
 	qlbl.add_theme_color_override("font_color", UITheme.TEXT_DARK)
-	_logic_box.add_child(qlbl)
+	q_card.add_child(qlbl)
+	_logic_box.add_child(q_card)
 
 	# Visual inner board (Image 8 rounded lighter board!)
 	var vtype: String = str(current_logic_puzzle.get("visual_type", "none"))
@@ -2261,6 +2435,10 @@ func _on_logic_option_tap(idx: int) -> void:
 		correct_in_session += 1
 		if is_arena:
 			arena_player_score += 1
+			var el_ms: int = maxi(500, Time.get_ticks_msec() - arena_start_ms)
+			arena_step_times_ms.append(el_ms)
+			if arena_mode == "live":
+				ArenaNetwork.report_progress(arena_player_score, bridge_index + 1, bridge_index >= arena_pregen_puzzles.size() - 1, el_ms)
 			_update_arena_bar()
 		if _celebration_fx != null:
 			_celebration_fx.spawn_burst(get_global_mouse_position(), 22)
@@ -2277,13 +2455,7 @@ func _on_logic_option_tap(idx: int) -> void:
 	else:
 		logic_eliminated[idx] = true
 		_last_wrong_choice_idx = idx
-		mistakes_in_level += 1
-		SaveManager.record_skill_attempt(sk_cat, false)
-		combo_count = 0
-		_render_hud()
-		SoundFX.play_wobble()
-		_bridge_world.trigger_wobble()
-		_show_banner("🤔", "Bu değil! Kurala bir daha bak veya İpucu al.", "warn", true)
+		_apply_wrong_answer_penalty(sk_cat, "Yanlış cevap! Kurala tekrar bak.")
 		_render_logic_ui()
 
 
@@ -2291,14 +2463,17 @@ func _render_preschool_ui() -> void:
 	for c in _preschool_box.get_children():
 		c.queue_free()
 
+	var q_card := PanelContainer.new()
+	q_card.add_theme_stylebox_override("panel", UITheme.card_box(Color(1, 1, 1, 0.94), 18, UITheme.STAGE_PRESCHOOL_BORDER, 2, 4, 14, 8))
 	var qlbl := Label.new()
-	qlbl.text = str(current_preschool_puzzle.get("question", ""))
+	qlbl.text = "✨  " + str(current_preschool_puzzle.get("question", ""))
 	qlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	qlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	qlbl.add_theme_font_override("font", _font_bold)
-	qlbl.add_theme_font_size_override("font_size", 19)
+	qlbl.add_theme_font_size_override("font_size", 18)
 	qlbl.add_theme_color_override("font_color", Color("#262D1F"))
-	_preschool_box.add_child(qlbl)
+	q_card.add_child(qlbl)
+	_preschool_box.add_child(q_card)
 
 	var vp: String = str(current_preschool_puzzle.get("visual_prompt", ""))
 	if vp != "":
@@ -2391,13 +2566,7 @@ func _on_preschool_option_tap(idx: int) -> void:
 	else:
 		preschool_eliminated[idx] = true
 		_last_wrong_choice_idx = idx
-		mistakes_in_level += 1
-		SaveManager.record_skill_attempt("preschool", false)
-		combo_count = 0
-		_render_hud()
-		SoundFX.play_wobble()
-		_bridge_world.trigger_wobble()
-		_show_banner("🌟", "Çok yaklaştın! Başka bir kart deneyelim!", "warn", true)
+		_apply_wrong_answer_penalty("preschool", "Başka bir kart deneyelim!")
 		SoundFX.speak_clip_or_tr("bir_daha_deneyelim", "Bir daha deneyelim!")
 		_render_preschool_ui()
 
@@ -2698,13 +2867,7 @@ func _on_math_choice_tap(idx: int, val: String) -> void:
 	else:
 		math_eliminated[idx] = true
 		_last_wrong_choice_idx = idx
-		mistakes_in_level += 1
-		SaveManager.record_skill_attempt("math", false)
-		combo_count = 0
-		_render_hud()
-		SoundFX.play_wobble()
-		_bridge_world.trigger_wobble()
-		_show_banner("?", "%s değil! Tekrar dene veya İpucu al!" % val, "warn", true)
+		_apply_wrong_answer_penalty("math", "%s değil! Tekrar dene." % val)
 		_render_math_choices()
 
 func _update_build_button() -> void:
@@ -2726,13 +2889,7 @@ func _on_submit_bridge() -> void:
 		if math_input_str == str(current_math_problem["answer_str"]):
 			_complete_math_success()
 		else:
-			mistakes_in_level += 1
-			SaveManager.record_skill_attempt("math", false)
-			combo_count = 0
-			_render_hud()
-			SoundFX.play_wobble()
-			_bridge_world.trigger_wobble()
-			_show_banner("?", "%s değil! Tekrar hesapla." % math_input_str, "warn", true)
+			_apply_wrong_answer_penalty("math", "%s değil! Tekrar hesapla." % math_input_str)
 		return
 	if active_subject != "word" or _count_empty_slots() > 0:
 		return
@@ -2748,13 +2905,7 @@ func _on_submit_bridge() -> void:
 		_show_banner("!", "\"%s\" kelimesini zaten kullandın!" % word, "warn", true)
 		return
 	if not WordDB.is_valid_word(word, gap_count):
-		mistakes_in_level += 1
-		SaveManager.record_skill_attempt("word", false)
-		combo_count = 0
-		_render_hud()
-		SoundFX.play_wobble()
-		_bridge_world.trigger_wobble()
-		_show_banner("?", "\"%s\" sözlükte yok. Başka kelime dene!" % word, "warn", true)
+		_apply_wrong_answer_penalty("word", "\"%s\" sözlükte yok!" % word)
 		return
 	is_busy = true
 	correct_in_session += 1
@@ -2775,16 +2926,57 @@ func _complete_math_success() -> void:
 	var grade: int = int(current_world.get("grade", 1))
 	_award_and_cross(solved, 80 + grade * 12, 8 + grade, str(current_math_problem["answer_str"]))
 
+func _apply_wrong_answer_penalty(skill_cat: String, base_msg: String) -> void:
+	SaveManager.record_skill_attempt(skill_cat, false)
+	if SaveManager.consume_mistake_shield():
+		SoundFX.play_ui_click()
+		_bridge_world.trigger_wobble()
+		_show_banner("🛡️", "Hata Kalkanı seni korudu! Kesinti yok (Kalan: %d)" % SaveManager.mistake_shields, "info", true)
+		return
+	mistakes_in_level += 1
+	question_mistakes += 1
+	combo_count = 0
+	var coin_pen: int = 4
+	var xp_pen: int = 20
+	var trophy_pen: int = 3
+	if active_subject == "preschool":
+		coin_pen = 2; xp_pen = 10; trophy_pen = 1
+	elif is_arena or is_daily or is_iq_test:
+		coin_pen = 5; xp_pen = 25; trophy_pen = 4
+	SaveManager.apply_wrong_penalty(coin_pen, xp_pen, trophy_pen)
+	session_penalty_coins += coin_pen
+	session_penalty_xp += xp_pen
+	session_penalty_trophies += trophy_pen
+	session_coins -= coin_pen
+	session_score -= xp_pen
+	session_trophies -= trophy_pen
+	_render_hud()
+	if _game_timer_lbl != null:
+		_game_timer_lbl.add_theme_color_override("font_color", Color("#E03131"))
+		var ftw: Tween = _game_timer_lbl.create_tween()
+		ftw.tween_interval(0.35)
+		ftw.tween_callback(func():
+			if is_instance_valid(_game_timer_lbl):
+				_game_timer_lbl.add_theme_color_override("font_color", UITheme.TEXT_DARK)
+		)
+	SoundFX.play_wobble()
+	_bridge_world.trigger_wobble()
+	_show_banner("⚠️", "%s  (−%d 💰, −%d XP, −%d 🏆)" % [base_msg, coin_pen, xp_pen, trophy_pen], "error", true)
+
+
 func _award_and_cross(label_txt: String, base_pts: int, base_coins: int, speak_word: String) -> void:
 	combo_count += 1
 	var bonus_mult: int = 2 if is_bonus_bridge else 1
 	var combo_mult: int = mini(combo_count, 5)
-	var pts: int = base_pts * bonus_mult * combo_mult
-	var gained_coins: int = base_coins * bonus_mult + (2 if combo_count >= 2 else 0)
+	var q_mult: float = 1.0 if question_mistakes == 0 else (0.70 if question_mistakes == 1 else (0.45 if question_mistakes == 2 else 0.25))
+	var pts: int = maxi(10, int(round(float(base_pts * bonus_mult * combo_mult) * q_mult)))
+	var gained_coins: int = maxi(2, int(round(float(base_coins * bonus_mult + (2 if combo_count >= 2 else 0)) * q_mult)))
+	var gained_trophies: int = maxi(2, int(round(float(8 * bonus_mult) * q_mult)))
 	session_score += pts
 	session_coins += gained_coins
+	session_trophies += gained_trophies
 	SaveManager.add_score_and_coins(pts, gained_coins, combo_count)
-	SaveManager.add_trophies(8 * bonus_mult)
+	SaveManager.add_trophies(gained_trophies)
 
 	if is_blitz:
 		blitz_solved += 1
@@ -2796,7 +2988,10 @@ func _award_and_cross(label_txt: String, base_pts: int, base_coins: int, speak_w
 		SoundFX.play_combo(combo_count)
 	else:
 		SoundFX.play_bridge_success()
-	_show_banner("★", "%s (+%d XP, +%d 🪙)" % [label_txt, pts, gained_coins], "success", false)
+	if question_mistakes == 0:
+		_show_banner("★", "%s (+%d XP, +%d 💰, +%d 🏆)" % [label_txt, pts, gained_coins, gained_trophies], "success", false)
+	else:
+		_show_banner("✓", "%s (+%d XP, +%d 💰 • %d hata kesintisi)" % [label_txt, pts, gained_coins, question_mistakes], "success", false)
 	_check_achievements()
 
 	if is_blitz:
@@ -2839,14 +3034,15 @@ func _on_bridge_crossed() -> void:
 		_bridge_world.trigger_celebration()
 		SoundFX.play_level_win()
 		var penalty: int = mistakes_in_level + hints_used_in_level
-		var stars: int = 3 if penalty <= 2 else (2 if penalty <= 5 else 1)
+		var stars: int = 3 if penalty == 0 else (2 if penalty <= 2 else 1)
 		SaveManager.record_daily_activity()
 
 		if is_arena:
-			var outcome: String = "win" if arena_player_score >= arena_opp_score else ("draw" if arena_player_score == arena_opp_score else "loss")
-			if arena_player_score == arena_opp_score:
-				outcome = "draw"
+			ArenaNetwork.stop_live_polling()
+			var outcome: String = "win" if arena_player_score > arena_opp_score else ("draw" if arena_player_score == arena_opp_score else "loss")
 			SaveManager.record_arena_result(outcome)
+			session_trophies += 30 if outcome == "win" else (8 if outcome == "draw" else -15)
+			ArenaNetwork.submit_finished_run(str(SaveManager.get_network_identity()["tier"]), arena_player_score, arena_step_times_ms)
 		elif is_iq_test:
 			var iq_est: int = clampi(98 + correct_in_session * 5 - mistakes_in_level * 2, 95, 138)
 			var iq_lbl: String = "Üstün Yetenekli" if iq_est >= 128 else ("Çok Parlak" if iq_est >= 118 else "Güçlü Potansiyel")
@@ -2855,6 +3051,7 @@ func _on_bridge_crossed() -> void:
 			SaveManager.add_score_and_coins(160, 40, combo_count)
 			session_coins += 40
 			session_score += 160
+			session_trophies += 40
 		elif is_daily:
 			var already_done: bool = SaveManager.is_daily_logic_done_today() if active_subject == "logic" else (SaveManager.is_daily_math_done_today() if active_subject == "math" else SaveManager.is_daily_done_today())
 			if active_subject == "logic": SaveManager.mark_daily_logic_completed()
@@ -2872,9 +3069,11 @@ func _on_bridge_crossed() -> void:
 			_stars_revision += 1
 			if mistakes_in_level == 0 and hints_used_in_level == 0:
 				SaveManager.record_flawless_level()
-				SaveManager.add_score_and_coins(50, 15, combo_count)
-				session_coins += 15
-				session_score += 50
+				SaveManager.add_score_and_coins(60, 20, combo_count)
+				SaveManager.add_trophies(12)
+				session_coins += 20
+				session_score += 60
+				session_trophies += 12
 		_check_achievements()
 		await get_tree().create_timer(0.85).timeout
 		_open_win_modal(stars, false)
@@ -2955,8 +3154,9 @@ func _on_speak_current_question() -> void:
 func _show_banner(emoji: String, text: String, variant: String, auto_hide: bool) -> void:
 	_banner_emoji_lbl.text = emoji
 	_banner_text_lbl.text = text
-	var br: Color = UITheme.SUCCESS_GREEN if variant == "success" else (UITheme.STAR_GOLD if variant == "warn" else UITheme.PRIMARY)
-	_banner_panel.add_theme_stylebox_override("panel", UITheme.card_box(Color(1, 1, 1, 0.96), 16, br, 2, 8, 12, 8))
+	var bg: Color = Color("#FFF5F5") if variant == "error" else Color(1, 1, 1, 0.96)
+	var br: Color = UITheme.CORAL_RED if variant == "error" else (UITheme.SUCCESS_GREEN if variant == "success" else (UITheme.STAR_GOLD if variant == "warn" else UITheme.PRIMARY))
+	_banner_panel.add_theme_stylebox_override("panel", UITheme.card_box(bg, 16, br, 2, 8, 12, 8))
 	_banner_panel.visible = true
 	_pop_control(_banner_panel, 0.92, 1.03)
 	banner_timer = 3.0 if auto_hide else 0.0
@@ -3003,7 +3203,7 @@ func _show_achievement_toast_list(list: Array) -> void:
 	if list.is_empty():
 		return
 	var first: Dictionary = list[0]
-	_show_toast("🏆 Rozet Açıldı: %s %s (+%d 🪙)" % [first["icon"], first["title"], int(first["reward"])])
+	_show_toast("🏆 Rozet Açıldı: %s %s (+%d 💰)" % [first["icon"], first["title"], int(first["reward"])])
 	SoundFX.play_achievement()
 	if _home_screen != null and _home_screen.visible:
 		_render_home()
@@ -3070,12 +3270,18 @@ func _on_onboarding_finished(prof: Dictionary) -> void:
 func _on_onboarding_cancelled() -> void:
 	_show_screen("home")
 
+func _fmt_signed(val: int) -> String:
+	return ("+%d" % val) if val >= 0 else ("−%d" % abs(val))
+
+func _update_win_reward_label() -> void:
+	if _win_reward_lbl != null:
+		_win_reward_lbl.text = "%s XP  •  %s 💰 Altın  •  %s 🏆 Kupa" % [_fmt_signed(session_score), _fmt_signed(session_coins), _fmt_signed(session_trophies)]
+
 func _on_celebration_balloon_popped(_pos: Vector2) -> void:
 	SaveManager.add_score_and_coins(5, 1, 1)
 	session_score += 5
 	session_coins += 1
-	if _win_reward_lbl != null:
-		_win_reward_lbl.text = "+%d XP  •  +%d 🪙 Altın" % [session_score, session_coins]
+	_update_win_reward_label()
 
 # ==================== PORTRAIT MODALS (WIN, CHARACTERS, SETTINGS) ====================
 func _make_modal_overlay() -> Control:
@@ -3159,7 +3365,7 @@ func _build_win_modal() -> void:
 	vb.add_child(srow)
 
 	_win_balloon_hint_lbl = Label.new()
-	_win_balloon_hint_lbl.text = "🎈 Balonlara dokunup patlat, +1 🪙 kazan!"
+	_win_balloon_hint_lbl.text = "🎈 Balonlara dokunup patlat, +1 💰 kazan!"
 	_win_balloon_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_win_balloon_hint_lbl.add_theme_font_override("font", _font_reg)
 	_win_balloon_hint_lbl.add_theme_font_size_override("font_size", 12)
@@ -3172,6 +3378,17 @@ func _build_win_modal() -> void:
 	_win_reward_lbl.add_theme_font_size_override("font_size", 16)
 	_win_reward_lbl.add_theme_color_override("font_color", UITheme.PILL_GOLD_FG)
 	vb.add_child(_win_reward_lbl)
+
+	_win_summary_pill = PanelContainer.new()
+	_win_summary_pill.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.PILL_MINT_BG, 14, Color.TRANSPARENT, 0, 0, 12, 7))
+	_win_summary_lbl = Label.new()
+	_win_summary_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_win_summary_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_win_summary_lbl.add_theme_font_override("font", _font_bold)
+	_win_summary_lbl.add_theme_font_size_override("font_size", 12)
+	_win_summary_lbl.add_theme_color_override("font_color", UITheme.PILL_MINT_FG)
+	_win_summary_pill.add_child(_win_summary_lbl)
+	vb.add_child(_win_summary_pill)
 
 	var wb := PanelContainer.new()
 	wb.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.BG_CANVAS, 18, UITheme.BORDER_LIGHT, 1, 0, 10, 10))
@@ -3218,7 +3435,17 @@ func _build_win_modal() -> void:
 		DisplayServer.clipboard_set("🧠 ZekaKöprü 3D\n%s\n🏆 %d kupa | 🔥 Seri: %d gün" % [_win_title_lbl.text, SaveManager.trophies, SaveManager.daily_streak])
 		_win_share_btn.text = "✓ Kopyalandı!"
 	)
+	_win_shop_btn = _make_3d_button("🛍️ Mağaza", UITheme.PILL_GOLD_BG, UITheme.STAR_GOLD, UITheme.PILL_GOLD_FG, 14, 999, 44)
+	_win_shop_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_win_shop_btn.pressed.connect(func():
+		SoundFX.play_ui_click()
+		if _celebration_fx != null: _celebration_fx.clear_all()
+		_modal_win.visible = false
+		_show_screen("home")
+		_extra_modals.open_shop()
+	)
 	brow.add_child(home_b)
+	brow.add_child(_win_shop_btn)
 	brow.add_child(_win_share_btn)
 	vb.add_child(brow)
 
@@ -3238,7 +3465,23 @@ func _open_win_modal(stars: int, was_blitz: bool = false) -> void:
 		_win_title_lbl.text = "%s Tamam!" % str(current_level.get("title", "Bölüm"))
 		_win_sub_lbl.text = "%s köprülerini başarıyla geçtin!" % str(current_world.get("name", ""))
 
-	_win_reward_lbl.text = "+%d XP  •  +%d 🪙 Altın" % [session_score, session_coins]
+	_update_win_reward_label()
+	if _win_summary_pill != null and _win_summary_lbl != null:
+		if mistakes_in_level == 0 and hints_used_in_level == 0:
+			_win_summary_pill.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.PILL_MINT_BG, 14, Color.TRANSPARENT, 0, 0, 12, 7))
+			_win_summary_lbl.add_theme_color_override("font_color", UITheme.PILL_MINT_FG)
+			if is_arena or is_iq_test or is_daily or is_adaptive or is_spatial_session or is_cognitive_game or was_blitz:
+				_win_summary_lbl.text = "🌟 Kusursuz! 0 hata ile tamamladın!"
+			else:
+				_win_summary_lbl.text = "🌟 Kusursuz! 0 hata → +20 💰, +12 🏆 bonus kazandın!"
+		elif mistakes_in_level > 0:
+			_win_summary_pill.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.PILL_CORAL_BG, 14, Color.TRANSPARENT, 0, 0, 12, 7))
+			_win_summary_lbl.add_theme_color_override("font_color", UITheme.PILL_CORAL_FG)
+			_win_summary_lbl.text = "❌ %d yanlış cevap → −%d 💰, −%d XP, −%d 🏆 kesildi" % [mistakes_in_level, session_penalty_coins, session_penalty_xp, session_penalty_trophies]
+		else:
+			_win_summary_pill.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.PILL_GOLD_BG, 14, Color.TRANSPARENT, 0, 0, 12, 7))
+			_win_summary_lbl.add_theme_color_override("font_color", UITheme.PILL_GOLD_FG)
+			_win_summary_lbl.text = "💡 %d ipucu kullanıldı • 3★ için ipuçsuz çöz!" % hints_used_in_level
 	_win_list_title_lbl.text = "Tamamladıkların:"
 	for c in _win_words_flow.get_children():
 		c.queue_free()
@@ -3367,54 +3610,120 @@ func _build_settings_modal() -> void:
 	_modal_settings.add_child(mg)
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(456, 0)
-	card.add_theme_stylebox_override("panel", UITheme.card_box(Color.WHITE, 26, UITheme.BORDER_LIGHT, 1, 18, 18, 18))
+	card.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.BG_CANVAS, 28, UITheme.BORDER_LIGHT, 1, 20, 18, 18, UITheme.SHADOW_STRONG))
 	cc.add_child(card)
 	_settings_vbox = VBoxContainer.new()
-	_settings_vbox.add_theme_constant_override("separation", 10)
+	_settings_vbox.add_theme_constant_override("separation", 12)
 	card.add_child(_settings_vbox)
 
 func _open_settings_modal() -> void:
 	for c in _settings_vbox.get_children():
 		c.queue_free()
 	var hd := HBoxContainer.new()
+	hd.alignment = BoxContainer.ALIGNMENT_CENTER
+	var tvb := VBoxContainer.new()
+	tvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tvb.add_theme_constant_override("separation", 1)
 	var t := Label.new()
 	t.text = "Ayarlar"
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t.add_theme_font_override("font", _font_bold)
-	t.add_theme_font_size_override("font_size", 22)
+	t.add_theme_font_size_override("font_size", 20)
 	t.add_theme_color_override("font_color", UITheme.TEXT_DARK)
-	var cl := UITheme.make_icon_circle_btn("cross_red", 36.0, Color("#F4F3FA"), UITheme.TEXT_DARK)
-	cl.pressed.connect(func(): _modal_settings.visible = false)
-	hd.add_child(t)
+	var st := Label.new()
+	st.text = "Ses, titreşim ve profil tercihleri"
+	st.add_theme_font_override("font", _font_reg)
+	st.add_theme_font_size_override("font_size", 12)
+	st.add_theme_color_override("font_color", UITheme.TEXT_MUTED)
+	tvb.add_child(t)
+	tvb.add_child(st)
+	var cl := UITheme.make_icon_circle_btn("cross_red", 38.0, Color("#ECEBF5"), UITheme.TEXT_DARK)
+	cl.pressed.connect(func():
+		SoundFX.play_ui_click()
+		_modal_settings.visible = false
+	)
+	hd.add_child(tvb)
 	hd.add_child(cl)
 	_settings_vbox.add_child(hd)
 
-	for sp in [
-		{"lbl": "Ses Efektleri: " + ("Açık" if SaveManager.sound_enabled else "Kapalı"), "on": SaveManager.sound_enabled, "cb": func():
+	var grp_card := PanelContainer.new()
+	grp_card.add_theme_stylebox_override("panel", UITheme.card_box(UITheme.SURFACE_WHITE, 22, UITheme.BORDER_LIGHT, 1, 10, 16, 12))
+	var gvb := VBoxContainer.new()
+	gvb.add_theme_constant_override("separation", 10)
+	var specs := [
+		{"lbl": "Ses Efektleri", "desc": "Buton, doğru ve yanlış sesleri", "on": SaveManager.sound_enabled, "cb": func():
 			SaveManager.sound_enabled = not SaveManager.sound_enabled
 			SaveManager.save_data()
 			SoundFX.sync_bgm()
 			_open_settings_modal()},
-		{"lbl": "Fon Müziği: " + ("Açık" if SaveManager.bgm_enabled else "Kapalı"), "on": SaveManager.bgm_enabled, "cb": func():
+		{"lbl": "Fon Müziği", "desc": "Arka planda hafif melodi", "on": SaveManager.bgm_enabled, "cb": func():
 			SaveManager.bgm_enabled = not SaveManager.bgm_enabled
 			SaveManager.save_data()
 			SoundFX.sync_bgm()
 			_open_settings_modal()},
-		{"lbl": "Sesli Okuma: " + ("Açık" if SaveManager.voice_enabled else "Kapalı"), "on": SaveManager.voice_enabled, "cb": func():
+		{"lbl": "Sesli Okuma", "desc": "Soruları ve kelimeleri seslendir", "on": SaveManager.voice_enabled, "cb": func():
 			SaveManager.voice_enabled = not SaveManager.voice_enabled
 			SaveManager.save_data()
 			_open_settings_modal()},
-		{"lbl": "Titreşim: " + ("Açık" if SaveManager.haptics_enabled else "Kapalı"), "on": SaveManager.haptics_enabled, "cb": func():
+		{"lbl": "Titreşim", "desc": "Dokunuş geri bildirimi", "on": SaveManager.haptics_enabled, "cb": func():
 			SaveManager.haptics_enabled = not SaveManager.haptics_enabled
 			SaveManager.save_data()
 			_open_settings_modal()}
-	]:
-		var b := _make_3d_button(str(sp["lbl"]), UITheme.PILL_MINT_BG if bool(sp["on"]) else Color("#F4F3FA"), UITheme.SUCCESS_GREEN if bool(sp["on"]) else UITheme.BORDER_SOFT, UITheme.TEXT_DARK, 15, 999, 48)
-		b.pressed.connect(func():
+	]
+	for si in range(specs.size()):
+		if si > 0:
+			var sep := HSeparator.new()
+			var ls := StyleBoxLine.new()
+			ls.color = Color("#EFEEF6")
+			ls.thickness = 1
+			sep.add_theme_stylebox_override("separator", ls)
+			sep.add_theme_constant_override("separation", 1)
+			gvb.add_child(sep)
+		var sp: Dictionary = specs[si]
+		var is_on: bool = bool(sp["on"])
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 10)
+		var lvb := VBoxContainer.new()
+		lvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lvb.add_theme_constant_override("separation", 1)
+		var lb := Label.new()
+		lb.text = str(sp["lbl"])
+		lb.add_theme_font_override("font", _font_bold)
+		lb.add_theme_font_size_override("font_size", 14)
+		lb.add_theme_color_override("font_color", UITheme.TEXT_DARK)
+		var dlb := Label.new()
+		dlb.text = str(sp["desc"])
+		dlb.add_theme_font_override("font", _font_reg)
+		dlb.add_theme_font_size_override("font_size", 11)
+		dlb.add_theme_color_override("font_color", UITheme.TEXT_MUTED)
+		lvb.add_child(lb)
+		lvb.add_child(dlb)
+		var sw_bg: Color = UITheme.PILL_MINT_BG if is_on else Color("#EFEEF6")
+		var sw_fg: Color = UITheme.PILL_MINT_FG if is_on else UITheme.TEXT_MUTED
+		var sw := Button.new()
+		sw.text = "Açık" if is_on else "Kapalı"
+		sw.custom_minimum_size = Vector2(74, 34)
+		sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		sw.focus_mode = Control.FOCUS_NONE
+		sw.add_theme_font_override("font", _font_bold)
+		sw.add_theme_font_size_override("font_size", 12)
+		sw.add_theme_color_override("font_color", sw_fg)
+		sw.add_theme_color_override("font_hover_color", sw_fg)
+		sw.add_theme_color_override("font_pressed_color", sw_fg)
+		sw.add_theme_stylebox_override("normal", UITheme.flat_pill(sw_bg, Color.TRANSPARENT, 0, 14, 6))
+		sw.add_theme_stylebox_override("hover", UITheme.flat_pill(sw_bg.darkened(0.04), Color.TRANSPARENT, 0, 14, 6))
+		sw.add_theme_stylebox_override("pressed", UITheme.flat_pill(sw_bg.darkened(0.10), Color.TRANSPARENT, 0, 14, 6))
+		CelebrationFX.attach_button_juice(sw)
+		var cb: Callable = sp["cb"]
+		sw.pressed.connect(func():
 			SoundFX.play_ui_click()
-			(sp["cb"] as Callable).call()
+			cb.call()
 		)
-		_settings_vbox.add_child(b)
+		row.add_child(lvb)
+		row.add_child(sw)
+		gvb.add_child(row)
+	grp_card.add_child(gvb)
+	_settings_vbox.add_child(grp_card)
 
 	var edit_p := UITheme.make_primary_cta("Profil & Tercihleri Düzenle", _font_bold, 50, UITheme.PRIMARY, Color.WHITE, 15)
 	edit_p.pressed.connect(func():

@@ -462,9 +462,13 @@ static func make_icon_circle_btn(icon_name: String, sz: float = 42.0, bg: Color 
 	hsb.bg_color = bg.darkened(0.04)
 	var psb: StyleBoxFlat = sb.duplicate()
 	psb.bg_color = bg.darkened(0.10)
+	var dsb: StyleBoxFlat = sb.duplicate()
+	dsb.bg_color = Color("#ECEBF4")
+	dsb.shadow_size = 0
 	b.add_theme_stylebox_override("normal", sb)
 	b.add_theme_stylebox_override("hover", hsb)
 	b.add_theme_stylebox_override("pressed", psb)
+	b.add_theme_stylebox_override("disabled", dsb)
 	var cc := CenterContainer.new()
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE

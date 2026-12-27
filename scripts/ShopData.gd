@@ -35,7 +35,7 @@ const ACCESSORIES: Array[Dictionary] = [
 
 const BRIDGE_SKINS: Array[Dictionary] = [
 	{
-		"id": "wood", "name": "Klasik Ahşap", "icon": "🪵", "price": 0,
+		"id": "wood", "name": "Klasik Ahşap", "icon": "🌉", "price": 0,
 		"desc": "Sıcak ve sağlam meşe kalaslar",
 		"top": Color("#F7BE60"), "base": Color("#B06A1E"), "rope": Color("#C7925E"),
 		"roughness": 0.52, "metallic": 0.05, "rainbow": false
@@ -104,6 +104,10 @@ const BOOSTERS: Array[Dictionary] = [
 	{
 		"id": "streak_freeze", "name": "Seri Koruyucu", "icon": "🧊", "price": 80,
 		"desc": "1 gün giriş yapamazsan Günlük Serini otomatik korur!"
+	},
+	{
+		"id": "mistake_shield", "name": "Hata Kalkanı", "icon": "🛡️", "price": 60,
+		"desc": "Bir yanlış cevapta altın, XP ve kupa kesintisini engeller!"
 	}
 ]
 
